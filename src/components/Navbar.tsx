@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LogOut, Menu, Moon, ShieldCheck, Sun, User, X } from 'lucide-react';
+import { LogOut, Menu, Moon, Sun, User, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import academyLogo from '../assets/images/sai_academy_logo_1796038160323.jpg';
@@ -13,7 +13,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ activeTab, onNavigate, onOpenInquiry }: NavbarProps) {
-  const { user, profile, isAdmin, openAuthModal, requireAuth, logout } = useAuth();
+  const { user, profile, openAuthModal, requireAuth, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -101,20 +101,6 @@ export function Navbar({ activeTab, onNavigate, onOpenInquiry }: NavbarProps) {
             للاستفسار والاشتراك
           </button>
 
-          {user && isAdmin && (
-            <button
-              type="button"
-              onClick={() => onNavigate('admin')}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 py-1 transition-colors hover:text-blue-700 dark:hover:text-blue-400 ${
-                activeTab === 'admin'
-                  ? 'text-blue-700 dark:text-blue-400 font-semibold border-b-2 border-blue-700 dark:border-blue-400'
-                  : 'text-slate-800 dark:text-slate-200'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-              <span>لوحة الأدمن</span>
-            </button>
-          )}
         </nav>
 
         {/* Zone 3: Theme Toggle + Primary Action */}
@@ -262,18 +248,6 @@ export function Navbar({ activeTab, onNavigate, onOpenInquiry }: NavbarProps) {
                 اشتراكاتي
               </button>
             </>
-          )}
-          {user && isAdmin && (
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                onNavigate('admin');
-              }}
-              className="block w-full text-right px-3 py-2.5 rounded-lg text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60"
-            >
-              لوحة الأدمن المستقلة
-            </button>
           )}
           <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
             {user ? (
