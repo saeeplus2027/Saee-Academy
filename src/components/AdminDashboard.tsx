@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import academyLogo from '../assets/images/sai_academy_logo_1796038160323.jpg';
+import { uploadBytesResumable, getDownloadURL, ref as storageRef, deleteObject } from 'firebase/storage';
 import {
   collection,
   deleteDoc,
@@ -35,7 +35,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, storage, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   ACADEMY_LIMITS,
   type Course,
@@ -111,7 +111,8 @@ export function AdminDashboard({
   const [courseVideos, setCourseVideos] = useState<CourseVideoItem[]>([]);
   const [loadingVideos, setLoadingVideos] = useState(false);
   const [videoTitle, setVideoTitle] = useState('');
-  const [videoUrl, setVideoUrl] = useState('');
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
   const [videoDuration, setVideoDuration] = useState('15:00');
 
   // Question library form
@@ -379,29 +380,51 @@ export function AdminDashboard({
       showError('تم الوصول للحد الأقصى (30 فيديو) لهذه المادة.');
       return;
     }
-    const cleanUrl = sanitizeSafeUrl(videoUrl);
-    if (!cleanUrl) {
-      showError('رابط الفيديو يجب أن يبدأ بـ https:// أو http://');
-      return;
-    }
     const title = sanitizeText(videoTitle, 160);
     if (!title) {
       showError('يرجى إدخال عنوان الفيديو.');
       return;
     }
+    if (!videoFile) {
+      showError('اختر ملف الفيديو من جهازك أولاً.');
+      return;
+    }
+    const allowedTypes = ['video/mp4', 'video/webm', 'video/ogg'];
+    if (!allowedTypes.includes(videoFile.type)) {
+      showError('صيغة الفيديو غير مدعومة. استخدم MP4 أو WebM أو OGG.');
+      return;
+    }
+    const maxBytes = 500 * 1024 * 1024;
+    if (videoFile.size > maxBytes) {
+      showError('حجم الفيديو أكبر من 500 ميجابايت. يرجى ضغطه ثم إعادة المحاولة.');
+      return;
+    }
 
     setBusy(true);
+    setVideoUploadProgress(0);
     const nextOrder = courseVideos.length + 1;
-    const newItem: CourseVideoItem = {
-      id: makeSafeDocId('vid'),
-      title,
-      url: cleanUrl,
-      durationLabel: sanitizeText(videoDuration || '15:00', 40),
-      orderIndex: nextOrder,
-    };
-    const updatedVideos = [...courseVideos, newItem];
-
+    const videoId = makeSafeDocId('vid');
+    const safeName = videoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storagePath = `course-videos/${selectedVideoCourseId}/${videoId}-${safeName}`;
     try {
+      const fileRef = storageRef(storage, storagePath);
+      const task = uploadBytesResumable(fileRef, videoFile, { contentType: videoFile.type });
+      const downloadUrl = await new Promise<string>((resolve, reject) => {
+        task.on('state_changed', (snapshot) => {
+          setVideoUploadProgress(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+        }, reject, async () => {
+          try { resolve(await getDownloadURL(task.snapshot.ref)); } catch (error) { reject(error); }
+        });
+      });
+      const newItem: CourseVideoItem = {
+        id: videoId,
+        title,
+        url: downloadUrl,
+        storagePath,
+        durationLabel: sanitizeText(videoDuration || '15:00', 40),
+        orderIndex: nextOrder,
+      };
+      const updatedVideos = [...courseVideos, newItem];
       await setDoc(doc(db, 'courseContent', selectedVideoCourseId), {
         courseId: selectedVideoCourseId,
         videos: updatedVideos,
@@ -415,10 +438,12 @@ export function AdminDashboard({
       });
       setCourseVideos(updatedVideos);
       setVideoTitle('');
-      setVideoUrl('');
-      showSuccess(`تمت إضافة الدرس رقم ${nextOrder} إلى المادة (${updatedVideos.length}/30).`);
+      setVideoFile(null);
+      setVideoUploadProgress(0);
+      showSuccess(`تم رفع الفيديو من جهازك وإضافة الدرس رقم ${nextOrder} إلى المادة (${updatedVideos.length}/30).`);
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `courseContent/${selectedVideoCourseId}`);
+      console.error('Video upload failed:', err);
+      showError('تعذر رفع الفيديو. تأكد من تفعيل Firebase Storage وصلاحيات الرفع، ثم حاول مجدداً.');
     } finally {
       setBusy(false);
     }
@@ -444,6 +469,10 @@ export function AdminDashboard({
         updatedAt: serverTimestamp(),
       });
       setCourseVideos(updatedVideos);
+      const removedVideo = courseVideos.find((video) => video.id === videoId);
+      if (removedVideo?.storagePath) {
+        try { await deleteObject(storageRef(storage, removedVideo.storagePath)); } catch (storageError) { console.warn('Could not delete stored video:', storageError); }
+      }
       showSuccess('تم حذف الفيديو وتحديث الترتيب.');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `courseContent/${selectedVideoCourseId}`);
@@ -791,7 +820,7 @@ export function AdminDashboard({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img
-              src={academyLogo}
+              src="/src/assets/images/sai_academy_logo_1796038160323.jpg"
               alt="شعار سعي أكاديمي"
               referrerPolicy="no-referrer"
               className="w-9 h-9 rounded-lg object-contain bg-white"
@@ -1510,18 +1539,18 @@ export function AdminDashboard({
 
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        رابط الفيديو (YouTube أو Vimeo أو Google Drive أو MP4)
+                        ملف الفيديو من جهازك (MP4 / WebM / OGG) — الحد الأقصى 500 MB
                       </label>
                       <input
-                        type="url"
+                        type="file"
                         required
-                        dir="ltr"
-                        maxLength={1000}
-                        value={videoUrl}
-                        onChange={(e) => setVideoUrl(e.target.value)}
-                        placeholder="https://www.youtube.com/watch?v=..."
-                        className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-left placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        accept="video/mp4,video/webm,video/ogg,.mp4,.webm,.ogg"
+                        onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                        className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl file:ml-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-blue-100 file:text-blue-800"
                       />
+                      {videoFile && <p className="mt-2 text-xs text-slate-500">{videoFile.name} — {(videoFile.size / (1024 * 1024)).toFixed(1)} MB</p>}
+                      {busy && videoUploadProgress > 0 && <div className="mt-3"><div className="flex justify-between text-xs mb-1"><span>جاري رفع الفيديو...</span><span>{videoUploadProgress}%</span></div><div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div className="h-full bg-blue-600 transition-all" style={{ width: `${videoUploadProgress}%` }} /></div></div>}
+                      <p className="mt-2 text-xs text-slate-500">سيتم رفع الملف إلى Firebase Storage، ثم تشغيله داخل مشغل الموقع للطلاب.</p>
                     </div>
 
                     <button

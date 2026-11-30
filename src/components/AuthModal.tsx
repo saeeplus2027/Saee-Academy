@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { AlertCircle, Lock, Mail, User, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import academyLogo from '../assets/images/sai_academy_logo_1796038160323.jpg';
 
 export function AuthModal() {
   const {
@@ -109,7 +108,7 @@ export function AuthModal() {
         <div className="mb-6">
           <div className="flex items-center gap-3 mb-2">
             <img
-              src={academyLogo}
+              src="/src/assets/images/sai_academy_logo_1796038160323.jpg"
               alt="شعار سعي أكاديمي"
               referrerPolicy="no-referrer"
               className="w-10 h-10 rounded-lg object-contain border border-slate-100 dark:border-slate-700 bg-white"

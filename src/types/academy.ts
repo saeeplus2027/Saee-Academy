@@ -100,6 +100,7 @@ export interface CourseVideoItem {
   url: string;
   durationLabel: string;
   orderIndex: number;
+  storagePath?: string;
 }
 
 export interface CourseContent {
