@@ -55,6 +55,9 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
+// Primary administrator account retained from the original Firestore rules.
+const PRIMARY_ADMIN_EMAIL = 'aboodfakhri2004@gmail.com';
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -70,7 +73,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let adminFlag = false;
     try {
       const token = await getIdTokenResult(firebaseUser);
-      adminFlag = token.claims.admin === true;
+      const verifiedPrimaryAdmin =
+        firebaseUser.emailVerified && email === PRIMARY_ADMIN_EMAIL;
+      adminFlag = token.claims.admin === true || verifiedPrimaryAdmin;
     } catch {
       adminFlag = false;
     }
