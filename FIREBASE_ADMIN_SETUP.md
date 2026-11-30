@@ -19,3 +19,22 @@
 - كلمة المرور لا تُخزّن كنص صريح؛ تُخزّن قيمة مشتقة باستخدام scrypt مع salt داخل مستند `privateAdminConfig/password`.
 - حساب الأدمن له UID ثابت `saee-academy-admin-portal` ومطالبات `admin: true`، ولا يستخدم بريد Gmail أو تسجيل Google.
 - حسابات الطلاب وتسجيل دخولهم بالبريد/Google تبقى كما هي ولا تتأثر.
+
+
+## صلاحية إصدار جلسة الأدمن (مهمة)
+
+وظيفة تسجيل الدخول تصدر Firebase Custom Token بعد قبول كلمة المرور. إذا ظهر خطأ عند إصدار الجلسة، يجب منح **حساب الخدمة الذي يشغّل وظيفة Functions فعلياً** صلاحية `Service Account Token Creator` (`roles/iam.serviceAccountTokenCreator`) على حساب الخدمة نفسه.
+
+1. افتح Firebase Console → Functions → افتح تفاصيل أي وظيفة إدارة → تحقق من Runtime service account.
+2. في Google Cloud Console → IAM & Admin → Service Accounts، افتح حساب الخدمة نفسه.
+3. امنح هذا الحساب دور **Service Account Token Creator** على نفسه، ثم أعد نشر الوظائف.
+
+يمكن تنفيذ ذلك عبر gcloud بعد استبدال القيم بحساب الخدمة الفعلي الظاهر في تفاصيل الوظيفة:
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding RUNTIME_SERVICE_ACCOUNT_EMAIL \
+  --member="serviceAccount:RUNTIME_SERVICE_ACCOUNT_EMAIL" \
+  --role="roles/iam.serviceAccountTokenCreator"
+```
+
+لا تستخدم بريداً افتراضياً بالتخمين؛ يجب أن يكون `RUNTIME_SERVICE_ACCOUNT_EMAIL` هو حساب التشغيل الفعلي للوظيفة. لا تضع كلمة مرور الأدمن أو مفاتيح Service Account في ملفات الواجهة أو GitHub Pages.

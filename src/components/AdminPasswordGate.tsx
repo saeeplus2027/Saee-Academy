@@ -16,9 +16,11 @@ function errorMessage(error: unknown) {
   const code = (error as { code?: string })?.code || '';
   const message = (error as { message?: string })?.message || '';
   if (code.includes('not-found') || message.includes('NOT_FOUND')) return 'لم يتم نشر Firebase Functions بعد. انشر وظائف Firebase ثم أعد المحاولة.';
-  if (code.includes('unauthenticated')) return 'كلمة المرور غير صحيحة أو انتهت جلسة الإدارة.';
+  if (code.includes('unauthenticated')) return message.includes('كلمة المرور') ? 'كلمة المرور غير صحيحة.' : 'انتهت جلسة الإدارة. سجّل الدخول مجدداً.';
   if (code.includes('already-exists')) return 'تم إنشاء كلمة مرور الإدارة مسبقاً. استخدم شاشة تسجيل الدخول.';
-  if (code.includes('internal') || message.includes('internal')) return 'حدث خطأ داخل وظيفة Firebase. تأكد من نشر Functions وربطها بقاعدة Firestore الصحيحة، ثم راجع سجلات Functions في Firebase Console.';
+  if (code.includes('failed-precondition')) return message.replace(/^FirebaseError:\s*/, '').replace(/^functions\//, '') || 'إعداد Firebase غير مكتمل. راجع إعدادات وظائف الإدارة.';
+  if (code.includes('permission-denied')) return 'لا تملك وظيفة Firebase صلاحية الوصول إلى قاعدة البيانات. تحقق من صلاحيات حساب خدمة Functions.';
+  if (code.includes('internal') || message.includes('internal')) return message.replace(/^FirebaseError:\s*/, '') || 'حدث خطأ داخلي في Firebase. افتح Firebase Console ثم Functions ثم Logs لمعرفة تفاصيل الخطأ.';
   if (code.includes('unavailable')) return 'خدمة Firebase غير متاحة حالياً. تحقق من الاتصال وحاول مرة أخرى.';
   return message.replace(/^FirebaseError:\s*/, '') || 'حدث خطأ. حاول مرة أخرى.';
 }
