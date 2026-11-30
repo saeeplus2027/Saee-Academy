@@ -104,13 +104,12 @@ service cloud.firestore {
       return vid == null || (
         vid is map &&
         vid.keys().hasAll(['id', 'title', 'url', 'durationLabel', 'orderIndex']) &&
-        vid.keys().hasOnly(['id', 'title', 'url', 'durationLabel', 'orderIndex', 'storagePath']) &&
+        vid.keys().hasOnly(['id', 'title', 'url', 'durationLabel', 'orderIndex']) &&
         vid.id is string && vid.id.size() <= 64 &&
         vid.title is string && vid.title.size() >= 1 && vid.title.size() <= 160 &&
         isValidUrl(vid.url) &&
         vid.durationLabel is string && vid.durationLabel.size() <= 40 &&
-        vid.orderIndex is int && vid.orderIndex == 1 &&
-        (!('storagePath' in vid) || (vid.storagePath is string && vid.storagePath.size() <= 500))
+        vid.orderIndex is int && vid.orderIndex == 1
       );
     }
 
@@ -152,13 +151,12 @@ service cloud.firestore {
           (
             data.videos[0] is map &&
             data.videos[0].keys().hasAll(['id', 'title', 'url', 'durationLabel', 'orderIndex']) &&
-            data.videos[0].keys().hasOnly(['id', 'title', 'url', 'durationLabel', 'orderIndex', 'storagePath']) &&
+            data.videos[0].keys().hasOnly(['id', 'title', 'url', 'durationLabel', 'orderIndex']) &&
             data.videos[0].id is string && data.videos[0].id.size() <= 64 &&
             data.videos[0].title is string && data.videos[0].title.size() >= 1 && data.videos[0].title.size() <= 160 &&
             isValidUrl(data.videos[0].url) &&
             data.videos[0].durationLabel is string && data.videos[0].durationLabel.size() <= 40 &&
-            data.videos[0].orderIndex is int && data.videos[0].orderIndex >= 1 && data.videos[0].orderIndex <= 30 &&
-            (!('storagePath' in data.videos[0]) || (data.videos[0].storagePath is string && data.videos[0].storagePath.size() <= 500))
+            data.videos[0].orderIndex is int && data.videos[0].orderIndex >= 1 && data.videos[0].orderIndex <= 30
           )
         ) &&
         isValidId(data.updatedBy) &&

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, FileText, FolderOpen, Search } from 'lucide-react';
 import type { Course, DegreeType, QuestionItem } from '../types/academy';
+import libraryExamPrepImage from '../assets/images/library_exam_prep_1796038162223.jpg';
 import { formatDegreeLabel, sanitizeSafeUrl } from '../utils/subscriptionSeason';
 
 interface QuestionLibraryViewProps {
@@ -98,7 +99,7 @@ export function QuestionLibraryView({ courses, questionItems }: QuestionLibraryV
         <div className="lg:col-span-4">
           <div className="aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800">
             <img
-              src="/src/assets/images/library_exam_prep_1796038162223.jpg"
+              src={libraryExamPrepImage}
               alt="مكتبة الأسئلة والامتحانات الجامعية"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
