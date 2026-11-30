@@ -6,6 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // GitHub Pages project URL: https://<user>.github.io/Saee-Academy/
+    base: '/Saee-Academy/',
     plugins: [
       react(),
       tailwindcss(),
