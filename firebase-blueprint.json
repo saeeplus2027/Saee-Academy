@@ -2,256 +2,624 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Registered student or administrator account profile.",
+      "description": "Student or user profile with isolated PII.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "email": { "type": "string", "format": "email", "maxLength": 254 },
-        "photoURL": { "type": "string", "maxLength": 1000 },
-        "provider": { "type": "string", "enum": ["google", "apple", "password"] },
-        "role": { "type": "string", "enum": ["student", "admin"] },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "universityMajor": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "degreeType": {
+          "type": "string",
+          "enum": ["", "diploma", "bachelor"]
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google.com", "apple.com", "password"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["uid", "displayName", "email", "provider", "role", "createdAt", "updatedAt"]
+      "required": ["uid", "displayName", "email", "provider", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Trusted administrator account registry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "addedBy", "createdAt"]
     },
     "Major": {
       "title": "Major",
-      "description": "University academic major classified under Bachelor or Diploma.",
+      "description": "Academic major categorized under Diploma or Bachelor degree.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "degreeLevel": { "type": "string", "enum": ["bachelor", "diploma"] },
-        "description": { "type": "string", "maxLength": 500 },
-        "isPublished": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "degreeType": {
+          "type": "string",
+          "enum": ["diploma", "bachelor"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["id", "name", "degreeLevel", "description", "isPublished", "createdAt", "updatedAt"]
+      "required": ["name", "degreeType", "description", "isPublished", "createdBy", "createdAt", "updatedAt"]
     },
     "Course": {
       "title": "Course",
-      "description": "University course with instructor, subscription price, 30-lesson syllabus, and major categorization.",
+      "description": "University course catalog entry linked to a major and degree type.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
-        "instructorName": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "majorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "majorName": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "degreeLevel": { "type": "string", "enum": ["bachelor", "diploma"] },
-        "price": { "type": "number" },
-        "currency": { "type": "string", "maxLength": 20 },
-        "videoCount": { "type": "integer" },
-        "description": { "type": "string", "maxLength": 1200 },
-        "thumbnailUrl": { "type": "string", "maxLength": 1000 },
-        "lessonSummaries": { "type": "array" },
-        "isPublished": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "instructorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "majorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "majorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "degreeType": {
+          "type": "string",
+          "enum": ["diploma", "bachelor"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "subscriptionPrice": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "videoCount": {
+          "type": "integer"
+        },
+        "maxVideos": {
+          "type": "integer"
+        },
+        "previewVideo": {
+          "type": "object"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["id", "title", "instructorName", "majorId", "majorName", "degreeLevel", "price", "currency", "videoCount", "description", "lessonSummaries", "isPublished", "createdAt", "updatedAt"]
+      "required": [
+        "title",
+        "instructorName",
+        "majorId",
+        "majorName",
+        "degreeType",
+        "description",
+        "subscriptionPrice",
+        "currency",
+        "videoCount",
+        "maxVideos",
+        "isPublished",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
     },
-    "CourseLesson": {
-      "title": "CourseLesson",
-      "description": "Individual lesson video document protected by subscription gate for lessons 2..30.",
+    "CourseContent": {
+      "title": "CourseContent",
+      "description": "Protected course video playlist (up to 30 lessons) accessible only to approved subscribers and admins.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "lessonNumber": { "type": "integer" },
-        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
-        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
-        "duration": { "type": "string", "maxLength": 30 },
-        "notes": { "type": "string", "maxLength": 1000 },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "courseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "videos": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["id", "courseId", "lessonNumber", "title", "videoUrl", "duration", "updatedAt"]
+      "required": ["courseId", "videos", "updatedBy", "updatedAt"]
     },
     "SubscriptionRequest": {
       "title": "SubscriptionRequest",
-      "description": "Student subscription request routed to admin for manual payment verification and approval.",
+      "description": "Student course subscription request and admin approval/duration record.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "studentEmail": { "type": "string", "format": "email", "maxLength": 254 },
-        "studentPhone": { "type": "string", "maxLength": 40 },
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "majorName": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "price": { "type": "number" },
-        "requestedMonths": { "type": "integer" },
-        "approvedMonths": { "type": "integer" },
-        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
-        "adminNote": { "type": "string", "maxLength": 400 },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "studentUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "studentEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "studentPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "courseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "majorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "majorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "degreeType": {
+          "type": "string",
+          "enum": ["diploma", "bachelor"]
+        },
+        "instructorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "price": {
+          "type": "number"
+        },
+        "requestedDurationMonths": {
+          "type": "integer"
+        },
+        "requestedDurationLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "grantedDurationDays": {
+          "type": "integer"
+        },
+        "grantedDurationLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["id", "studentId", "studentName", "studentEmail", "courseId", "courseTitle", "majorName", "price", "requestedMonths", "status", "createdAt", "updatedAt"]
+      "required": [
+        "studentUid",
+        "studentName",
+        "studentEmail",
+        "studentPhone",
+        "courseId",
+        "courseTitle",
+        "majorId",
+        "majorName",
+        "degreeType",
+        "instructorName",
+        "price",
+        "requestedDurationMonths",
+        "requestedDurationLabel",
+        "status",
+        "grantedDurationDays",
+        "grantedDurationLabel",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
     },
-    "StudentSubscription": {
-      "title": "StudentSubscription",
-      "description": "Active approved course subscription granting access to lessons 2..30 until expiresAt.",
+    "QuestionItem": {
+      "title": "QuestionItem",
+      "description": "Exam/question bank file entry attached to a course.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "status": { "type": "string", "enum": ["approved", "revoked"] },
-        "durationMonths": { "type": "integer" },
-        "approvedAt": { "type": "string", "format": "date-time" },
-        "expiresAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "courseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "majorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "degreeType": {
+          "type": "string",
+          "enum": ["diploma", "bachelor"]
+        },
+        "fileTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 180
+        },
+        "fileUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 1000
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["id", "studentId", "courseId", "courseTitle", "status", "durationMonths", "approvedAt", "expiresAt", "updatedAt"]
-    },
-    "QuestionFile": {
-      "title": "QuestionFile",
-      "description": "Question bank document attached to a university course.",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "majorName": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
-        "fileName": { "type": "string", "minLength": 2, "maxLength": 200 },
-        "fileUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
-        "isPublished": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["id", "courseId", "courseTitle", "majorName", "title", "fileName", "fileUrl", "isPublished", "createdAt", "updatedAt"]
+      "required": [
+        "courseId",
+        "courseTitle",
+        "majorName",
+        "degreeType",
+        "fileTitle",
+        "fileName",
+        "fileUrl",
+        "isPublished",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "InquirySettings": {
       "title": "InquirySettings",
-      "description": "Admin-managed contact details and manual subscription instructions.",
+      "description": "Admin-managed contact and offline subscription payment instructions.",
       "type": "object",
       "properties": {
-        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
-        "description": { "type": "string", "maxLength": 1000 },
-        "whatsapp": { "type": "string", "maxLength": 100 },
-        "telegram": { "type": "string", "maxLength": 100 },
-        "phone": { "type": "string", "maxLength": 60 },
-        "email": { "type": "string", "maxLength": 254 },
-        "paymentInstructions": { "type": "string", "maxLength": 1500 },
-        "workingHours": { "type": "string", "maxLength": 200 },
-        "isPublished": { "type": "boolean" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2000
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "phoneNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "paymentMethods": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "contactLink": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "workingHours": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["title", "description", "paymentInstructions", "isPublished", "updatedAt"]
+      "required": [
+        "title",
+        "instructions",
+        "whatsappNumber",
+        "phoneNumber",
+        "paymentMethods",
+        "contactLink",
+        "workingHours",
+        "isPublic",
+        "updatedBy",
+        "updatedAt"
+      ]
     },
-    "CourseRating": {
-      "title": "CourseRating",
-      "description": "5-star rating and optional review submitted strictly by actively subscribed students.",
+    "FavoriteCourse": {
+      "title": "FavoriteCourse",
+      "description": "Student saved favorite course for quick catalog access.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "rating": { "type": "integer" },
-        "comment": { "type": "string", "maxLength": 500 },
-        "isPublished": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "studentUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 150
+        },
+        "majorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "instructorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["id", "courseId", "studentId", "studentName", "rating", "isPublished", "createdAt", "updatedAt"]
+      "required": ["studentUid", "courseId", "courseTitle", "majorName", "instructorName", "createdAt"]
     },
-    "AppNotification": {
-      "title": "AppNotification",
-      "description": "In-app notification alerting students when a subscription request is approved or a new question bank file is added.",
+    "CourseReview": {
+      "title": "CourseReview",
+      "description": "Student star rating (1-5) and short comment for a subscribed course.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "targetType": { "type": "string", "enum": ["student", "all_students"] },
-        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "type": { "type": "string", "enum": ["subscription_approved", "question_file_added"] },
-        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
-        "message": { "type": "string", "minLength": 2, "maxLength": 500 },
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "questionFileId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "isPublished": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "studentUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "courseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rating": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["id", "targetType", "type", "title", "message", "isPublished", "createdAt"]
-    },
-    "NotificationRead": {
-      "title": "NotificationRead",
-      "description": "Per-student read receipt marking an in-app notification as read.",
-      "type": "object",
-      "properties": {
-        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "readAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["notificationId", "readAt"]
+      "required": ["studentUid", "studentName", "courseId", "rating", "comment", "isPublished", "createdAt", "updatedAt"]
     },
     "CourseProgress": {
       "title": "CourseProgress",
-      "description": "Per-student watched video lesson numbers for a subscribed course.",
+      "description": "Student watched lesson progress and completion flag for a subscribed course.",
       "type": "object",
       "properties": {
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "watchedLessons": { "type": "array" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "studentUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "completedLessonIds": {
+          "type": "array"
+        },
+        "isCompleted": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       },
-      "required": ["courseId", "watchedLessons", "updatedAt"]
+      "required": ["studentUid", "courseId", "completedLessonIds", "isCompleted", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Student and admin profiles (PII isolated to owner and admin)."
+      "description": "Isolated student profile & PII records (supports 10,000+ accounts)."
     },
-    "/users/{userId}/notificationReads/{notificationId}": {
-      "schema": { "$ref": "#/entities/NotificationRead" },
-      "description": "Per-student read receipts for in-app notifications."
-    },
-    "/users/{userId}/courseProgress/{courseId}": {
-      "schema": { "$ref": "#/entities/CourseProgress" },
-      "description": "Per-student watched lesson tracking for subscribed courses."
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Trusted administrator registry."
     },
     "/majors/{majorId}": {
       "schema": { "$ref": "#/entities/Major" },
-      "description": "University majors classified by Bachelor or Diploma."
+      "description": "University majors classified as diploma or bachelor."
     },
     "/courses/{courseId}": {
       "schema": { "$ref": "#/entities/Course" },
-      "description": "Courses catalog with instructor, price, and 30-lesson syllabus summaries."
+      "description": "Public course catalog metadata without video URLs."
     },
-    "/courses/{courseId}/lessons/{lessonId}": {
-      "schema": { "$ref": "#/entities/CourseLesson" },
-      "description": "Protected lesson video URLs. Lesson 1 is free preview; lessons 2..30 require active subscription."
+    "/courseContent/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseContent" },
+      "description": "Protected video lessons (up to 30) restricted to active approved subscribers and admins."
     },
-    "/subscriptionRequests/{requestId}": {
+    "/subscriptions/{subId}": {
       "schema": { "$ref": "#/entities/SubscriptionRequest" },
-      "description": "Pending, approved, or rejected manual subscription requests."
+      "description": "Student subscription requests and admin-approved display durations."
     },
-    "/subscriptions/{subscriptionId}": {
-      "schema": { "$ref": "#/entities/StudentSubscription" },
-      "description": "Active student course subscriptions keyed by {studentId}_{courseId}."
+    "/questionItems/{itemId}": {
+      "schema": { "$ref": "#/entities/QuestionItem" },
+      "description": "Question bank files grouped by course."
     },
-    "/questionFiles/{fileId}": {
-      "schema": { "$ref": "#/entities/QuestionFile" },
-      "description": "Question bank files organized by course."
-    },
-    "/appSettings/{settingId}": {
+    "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/InquirySettings" },
-      "description": "Public inquiry and manual subscription instructions managed by admin."
+      "description": "Admin-managed inquiry and subscription contact details."
     },
-    "/courseRatings/{ratingId}": {
-      "schema": { "$ref": "#/entities/CourseRating" },
-      "description": "5-star course ratings restricted to actively subscribed students."
+    "/favorites/{favId}": {
+      "schema": { "$ref": "#/entities/FavoriteCourse" },
+      "description": "Student saved favorite courses for quick access."
     },
-    "/notifications/{notificationId}": {
-      "schema": { "$ref": "#/entities/AppNotification" },
-      "description": "In-app notifications for subscription approvals and new question bank files."
+    "/courseReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/CourseReview" },
+      "description": "Student star ratings and short comments restricted to approved course subscribers."
+    },
+    "/courseProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/CourseProgress" },
+      "description": "Per-student lesson watch progress and completion status for subscribed courses."
     }
   }
 }

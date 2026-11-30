@@ -1,35 +1,47 @@
-export type DegreeLevel = 'bachelor' | 'diploma';
+import type { Timestamp } from 'firebase/firestore';
 
-export type AuthProviderType = 'google' | 'apple' | 'password';
+export type DegreeType = 'diploma' | 'bachelor';
+export type AuthProviderType = 'google.com' | 'apple.com' | 'password';
+export type SubscriptionStatus = 'pending' | 'approved' | 'rejected';
 
-export type SubscriptionRequestStatus = 'pending' | 'approved' | 'rejected';
+export const ACADEMY_LIMITS = {
+  MAX_VIDEOS_PER_COURSE: 30,
+  ID_REGEX: /^[a-zA-Z0-9_-]+$/,
+  MAX_ID_LEN: 128,
+  MAX_NAME_LEN: 120,
+  MAX_TITLE_LEN: 150,
+  MAX_FILE_TITLE_LEN: 160,
+  MAX_FILE_NAME_LEN: 180,
+  MAX_DESC_LEN: 1000,
+  MAX_MAJOR_DESC_LEN: 400,
+  MAX_URL_LEN: 1000,
+  MAX_PHONE_LEN: 40,
+  MAX_NOTE_LEN: 400,
+  MAX_INSTRUCTIONS_LEN: 2000,
+  MAX_REVIEW_COMMENT_LEN: 300,
+} as const;
 
 export interface UserProfile {
   uid: string;
   displayName: string;
   email: string;
-  photoURL?: string;
+  phone?: string;
+  universityMajor?: string;
+  degreeType?: DegreeType | '';
   provider: AuthProviderType;
-  role: 'student' | 'admin';
-  createdAt?: unknown;
-  updatedAt?: unknown;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
 }
 
 export interface Major {
   id: string;
   name: string;
-  degreeLevel: DegreeLevel;
+  degreeType: DegreeType;
   description: string;
   isPublished: boolean;
-  createdAt?: unknown;
-  updatedAt?: unknown;
-}
-
-export interface LessonSummary {
-  lessonNumber: number;
-  title: string;
-  duration: string;
-  isFreePreview: boolean;
+  createdBy: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
 }
 
 export interface Course {
@@ -38,117 +50,114 @@ export interface Course {
   instructorName: string;
   majorId: string;
   majorName: string;
-  degreeLevel: DegreeLevel;
-  price: number;
+  degreeType: DegreeType;
+  description: string;
+  subscriptionPrice: number;
   currency: string;
   videoCount: number;
-  description: string;
-  thumbnailUrl?: string;
-  lessonSummaries: LessonSummary[];
+  maxVideos: number;
+  previewVideo?: CourseVideoItem | null;
   isPublished: boolean;
-  createdAt?: unknown;
-  updatedAt?: unknown;
+  createdBy: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
 }
 
-export interface CourseLesson {
+export interface FavoriteCourse {
   id: string;
+  studentUid: string;
   courseId: string;
-  lessonNumber: number;
+  courseTitle: string;
+  majorName: string;
+  instructorName: string;
+  createdAt?: Timestamp | null;
+}
+
+export interface CourseReview {
+  id: string;
+  studentUid: string;
+  studentName: string;
+  courseId: string;
+  rating: number;
+  comment: string;
+  isPublished: boolean;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface CourseProgress {
+  id: string;
+  studentUid: string;
+  courseId: string;
+  completedLessonIds: string[];
+  isCompleted: boolean;
+  updatedAt?: Timestamp | null;
+}
+
+export interface CourseVideoItem {
+  id: string;
   title: string;
-  videoUrl: string;
-  duration: string;
-  notes?: string;
-  updatedAt?: unknown;
+  url: string;
+  durationLabel: string;
+  orderIndex: number;
+}
+
+export interface CourseContent {
+  courseId: string;
+  videos: CourseVideoItem[];
+  updatedBy: string;
+  updatedAt?: Timestamp | null;
 }
 
 export interface SubscriptionRequest {
   id: string;
-  studentId: string;
+  studentUid: string;
   studentName: string;
   studentEmail: string;
-  studentPhone?: string;
+  studentPhone: string;
   courseId: string;
   courseTitle: string;
+  majorId: string;
   majorName: string;
+  degreeType: DegreeType;
+  instructorName: string;
   price: number;
-  requestedMonths: number;
-  approvedMonths?: number;
-  status: SubscriptionRequestStatus;
-  adminNote?: string;
-  createdAt?: unknown;
-  updatedAt?: unknown;
+  requestedDurationMonths: 2 | 4;
+  requestedDurationLabel: string;
+  status: SubscriptionStatus;
+  grantedDurationDays: number;
+  grantedDurationLabel: string;
+  adminNote: string;
+  approvedAt: Timestamp | null;
+  expiresAt: Timestamp | null;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
 }
 
-export interface StudentSubscription {
-  id: string;
-  studentId: string;
-  courseId: string;
-  courseTitle: string;
-  status: 'approved' | 'revoked';
-  durationMonths: number;
-  approvedAt?: unknown;
-  expiresAt?: unknown;
-  updatedAt?: unknown;
-}
-
-export interface QuestionFile {
+export interface QuestionItem {
   id: string;
   courseId: string;
   courseTitle: string;
   majorName: string;
-  title: string;
+  degreeType: DegreeType;
+  fileTitle: string;
   fileName: string;
   fileUrl: string;
   isPublished: boolean;
-  createdAt?: unknown;
-  updatedAt?: unknown;
+  createdBy: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
 }
 
 export interface InquirySettings {
   title: string;
-  description: string;
-  whatsapp?: string;
-  telegram?: string;
-  phone?: string;
-  email?: string;
-  paymentInstructions: string;
-  workingHours?: string;
-  isPublished: boolean;
-  updatedAt?: unknown;
-}
-
-export interface CourseRating {
-  id: string;
-  courseId: string;
-  studentId: string;
-  studentName: string;
-  rating: number;
-  comment?: string;
-  isPublished: boolean;
-  createdAt?: unknown;
-  updatedAt?: unknown;
-}
-
-export type NotificationTargetType = 'student' | 'all_students';
-
-export type NotificationType = 'subscription_approved' | 'question_file_added';
-
-export interface AppNotification {
-  id: string;
-  targetType: NotificationTargetType;
-  studentId?: string;
-  type: NotificationType;
-  title: string;
-  message: string;
-  courseId?: string;
-  courseTitle?: string;
-  questionFileId?: string;
-  isPublished: boolean;
-  createdAt?: unknown;
-}
-
-export interface CourseProgress {
-  courseId: string;
-  watchedLessons: number[];
-  updatedAt?: unknown;
+  instructions: string;
+  whatsappNumber: string;
+  phoneNumber: string;
+  paymentMethods: string;
+  contactLink: string;
+  workingHours: string;
+  isPublic: boolean;
+  updatedBy: string;
+  updatedAt?: Timestamp | null;
 }

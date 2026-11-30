@@ -1,1246 +1,1958 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from 'firebase/firestore';
 import {
   ArrowRight,
   BookOpen,
-  Check,
+  CheckCircle2,
+  ClipboardList,
   Database,
   FileText,
-  Film,
-  GraduationCap,
-  Inbox,
+  Layers,
+  MessageSquare,
   Moon,
-  PhoneCall,
   Plus,
-  ShieldCheck,
+  Search,
+  Sparkles,
   Sun,
   Trash2,
   Users,
-  X,
+  Video,
+  XCircle,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
-import { buildThirtyLessonSummaries, SAMPLE_PREVIEW_VIDEO_URL } from '../data/seedCatalog';
+import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
-  decideSubscriptionRequest,
-  deleteCourse,
-  deleteMajor,
-  deleteQuestionFile,
-  listCourseLessonsAdmin,
-  saveCourse,
-  saveCourseLesson,
-  saveInquirySettings,
-  saveMajor,
-  saveQuestionFile,
-  seedInitialDatabase,
-} from '../services/academyService';
-import type {
-  Course,
-  CourseLesson,
-  DegreeLevel,
-  InquirySettings,
-  Major,
-  QuestionFile,
-  SubscriptionRequest,
-  UserProfile,
+  ACADEMY_LIMITS,
+  type Course,
+  type CourseContent,
+  type CourseVideoItem,
+  type DegreeType,
+  type InquirySettings,
+  type Major,
+  type QuestionItem,
+  type SubscriptionRequest,
+  type UserProfile,
 } from '../types/academy';
-import { getDegreeLabel, isSafeHttpUrl } from '../utils/academyLogic';
+import {
+  formatArabicDate,
+  formatDegreeLabel,
+  getSeasonalSubscriptionInfo,
+  makeSafeDocId,
+  sanitizeSafeUrl,
+  sanitizeText,
+} from '../utils/subscriptionSeason';
 
-type AdminTab = 'requests' | 'majors' | 'courses' | 'videos' | 'questions' | 'inquiry';
+type AdminSection = 'requests' | 'catalog' | 'videos' | 'questions' | 'inquiry' | 'users';
 
 interface AdminDashboardProps {
-  isAdmin: boolean;
-  canQueryFirestore?: boolean;
-  user: UserProfile | null;
   majors: Major[];
   courses: Course[];
-  requests: SubscriptionRequest[];
-  questionFiles: QuestionFile[];
-  users: UserProfile[];
-  inquirySettings: InquirySettings;
-  isDark: boolean;
-  onToggleDark: () => void;
+  questionItems: QuestionItem[];
+  inquirySettings: InquirySettings | null;
   onExitAdmin: () => void;
-  onOpenAuth: () => void;
 }
 
 export function AdminDashboard({
-  isAdmin,
-  canQueryFirestore = false,
   majors,
   courses,
-  requests,
-  questionFiles,
-  users,
+  questionItems,
   inquirySettings,
-  isDark,
-  onToggleDark,
   onExitAdmin,
-  onOpenAuth,
 }: AdminDashboardProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>('requests');
-  const [statusBanner, setStatusBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [seeding, setSeeding] = useState(false);
+  const { user } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const [section, setSection] = useState<AdminSection>('requests');
+  const [statusNotice, setStatusNotice] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
-  // Request duration controls per request ID
-  const [durationMap, setDurationMap] = useState<Record<string, number>>({});
-  const [adminNoteMap, setAdminNoteMap] = useState<Record<string, string>>({});
+  // Admin live data: Subscriptions & Users
+  const [allSubscriptions, setAllSubscriptions] = useState<SubscriptionRequest[]>([]);
+  const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
 
-  // Major Form
+  // Request approval controls
+  const [reqFilter, setReqFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
+  const [durationChoiceBySub, setDurationChoiceBySub] = useState<Record<string, string>>({});
+  const [customDaysBySub, setCustomDaysBySub] = useState<Record<string, string>>({});
+  const [noteBySub, setNoteBySub] = useState<Record<string, string>>({});
+
+  // Major form
   const [majorName, setMajorName] = useState('');
-  const [majorDegree, setMajorDegree] = useState<DegreeLevel>('bachelor');
+  const [majorDegree, setMajorDegree] = useState<DegreeType>('bachelor');
   const [majorDesc, setMajorDesc] = useState('');
 
-  // Course Form
+  // Course form
   const [courseTitle, setCourseTitle] = useState('');
   const [instructorName, setInstructorName] = useState('');
-  const [courseMajorId, setCourseMajorId] = useState(majors[0]?.id || '');
-  const [coursePrice, setCoursePrice] = useState('25');
-  const [courseVideoCount, setCourseVideoCount] = useState('30');
+  const [courseMajorId, setCourseMajorId] = useState('');
+  const [coursePrice, setCoursePrice] = useState('15');
+  const [courseCurrency, setCourseCurrency] = useState('دينار');
   const [courseDesc, setCourseDesc] = useState('');
 
-  // Videos Manager (with scrollable course selector)
-  const [selectedVideoCourseId, setSelectedVideoCourseId] = useState(courses[0]?.id || '');
-  const [courseLessons, setCourseLessons] = useState<CourseLesson[]>([]);
-  const [lessonNumber, setLessonNumber] = useState(1);
-  const [lessonTitle, setLessonTitle] = useState('');
-  const [lessonVideoUrl, setLessonVideoUrl] = useState(SAMPLE_PREVIEW_VIDEO_URL);
-  const [lessonDuration, setLessonDuration] = useState('20:00');
-  const [lessonNotes, setLessonNotes] = useState('');
+  // Video manager (Scrollable course list -> up to 30 videos)
+  const [videoCourseSearch, setVideoCourseSearch] = useState('');
+  const [selectedVideoCourseId, setSelectedVideoCourseId] = useState<string>('');
+  const [courseVideos, setCourseVideos] = useState<CourseVideoItem[]>([]);
+  const [loadingVideos, setLoadingVideos] = useState(false);
+  const [videoTitle, setVideoTitle] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [videoDuration, setVideoDuration] = useState('15:00');
 
-  // Question Bank Form
-  const [qCourseId, setQCourseId] = useState(courses[0]?.id || '');
-  const [qTitle, setQTitle] = useState('');
+  // Question library form
+  const [qCourseId, setQCourseId] = useState('');
+  const [qFileTitle, setQFileTitle] = useState('');
   const [qFileName, setQFileName] = useState('');
   const [qFileUrl, setQFileUrl] = useState('');
 
-  // Inquiry Settings Form
-  const [inqForm, setInqForm] = useState<InquirySettings>(inquirySettings);
+  // Inquiry settings form
+  const [inqTitle, setInqTitle] = useState(
+    inquirySettings?.title || 'للاستفسار والاشتراك في المواد',
+  );
+  const [inqInstructions, setInqInstructions] = useState(
+    inquirySettings?.instructions ||
+      'تواصل معنا عبر الواتساب بعد إرسال طلب الاشتراك من صفحة المادة لإتمام الدفع وتفعيل الشرح على حسابك مباشرة.',
+  );
+  const [inqWhatsapp, setInqWhatsapp] = useState(inquirySettings?.whatsappNumber || '');
+  const [inqPhone, setInqPhone] = useState(inquirySettings?.phoneNumber || '');
+  const [inqPayments, setInqPayments] = useState(
+    inquirySettings?.paymentMethods || 'كليك / زين كاش / تحويل بنكي',
+  );
+  const [inqLink, setInqLink] = useState(inquirySettings?.contactLink || '');
+  const [inqHours, setInqHours] = useState(
+    inquirySettings?.workingHours || 'يومياً من 9 صباحاً حتى 10 مساءً',
+  );
+
+  // User search & Admin promotion
+  const [userSearch, setUserSearch] = useState('');
+  const [newAdminUid, setNewAdminUid] = useState('');
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setInqForm(inquirySettings);
+    if (inquirySettings) {
+      setInqTitle(inquirySettings.title);
+      setInqInstructions(inquirySettings.instructions);
+      setInqWhatsapp(inquirySettings.whatsappNumber);
+      setInqPhone(inquirySettings.phoneNumber);
+      setInqPayments(inquirySettings.paymentMethods);
+      setInqLink(inquirySettings.contactLink);
+      setInqHours(inquirySettings.workingHours);
+    }
   }, [inquirySettings]);
 
+  // Listen to all subscriptions for Admin
   useEffect(() => {
-    if (!courseMajorId && majors.length > 0) {
-      setCourseMajorId(majors[0].id);
-    }
-  }, [majors, courseMajorId]);
+    const q = query(
+      collection(db, 'subscriptions'),
+      orderBy('updatedAt', 'desc'),
+      limit(200),
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<SubscriptionRequest, 'id'>),
+        }));
+        setAllSubscriptions(items);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'subscriptions'),
+    );
+    return () => unsub();
+  }, []);
 
+  // Listen to user accounts directory (indexed query supporting 10,000+ accounts)
   useEffect(() => {
-    if (!selectedVideoCourseId && courses.length > 0) {
-      setSelectedVideoCourseId(courses[0].id);
-    }
-    if (!qCourseId && courses.length > 0) {
-      setQCourseId(courses[0].id);
-    }
-  }, [courses, selectedVideoCourseId, qCourseId]);
+    const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(200));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs.map((d) => d.data() as UserProfile);
+        setAllUsers(items);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'users'),
+    );
+    return () => unsub();
+  }, []);
 
+  // Load course videos when selecting a course in Video Manager
   useEffect(() => {
-    if (!canQueryFirestore || !selectedVideoCourseId) return;
-    let cancelled = false;
-    listCourseLessonsAdmin(selectedVideoCourseId)
-      .then((list) => {
-        if (!cancelled) setCourseLessons(list);
-      })
-      .catch(() => {
-        if (!cancelled) setCourseLessons([]);
-      });
+    if (!selectedVideoCourseId) {
+      setCourseVideos([]);
+      return;
+    }
+    let active = true;
+    async function fetchCourseVideos() {
+      setLoadingVideos(true);
+      try {
+        const snap = await getDoc(doc(db, 'courseContent', selectedVideoCourseId));
+        if (!active) return;
+        if (snap.exists()) {
+          const content = snap.data() as CourseContent;
+          const sorted = [...(content.videos || [])].sort((a, b) => a.orderIndex - b.orderIndex);
+          setCourseVideos(sorted);
+          const parentCourse = courses.find((c) => c.id === selectedVideoCourseId);
+          if (parentCourse && sorted[0] && !parentCourse.previewVideo) {
+            void updateDoc(doc(db, 'courses', selectedVideoCourseId), {
+              previewVideo: { ...sorted[0], orderIndex: 1 },
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } else {
+          setCourseVideos([]);
+        }
+      } catch (err) {
+        if (active) {
+          handleFirestoreError(err, OperationType.GET, `courseContent/${selectedVideoCourseId}`);
+        }
+      } finally {
+        if (active) setLoadingVideos(false);
+      }
+    }
+    void fetchCourseVideos();
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [canQueryFirestore, selectedVideoCourseId]);
+  }, [selectedVideoCourseId]);
 
-  if (!isAdmin) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-6">
-        <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center space-y-4">
-          <div className="mx-auto w-12 h-12 rounded-xl bg-blue-50 dark:bg-sky-950 text-blue-700 dark:text-sky-400 flex items-center justify-center">
-            <ShieldCheck className="w-6 h-6" />
+  const showSuccess = (text: string) => setStatusNotice({ type: 'success', text });
+  const showError = (text: string) => setStatusNotice({ type: 'error', text });
+
+  const season = getSeasonalSubscriptionInfo();
+  const pendingCount = allSubscriptions.filter((s) => s.status === 'pending').length;
+
+  const filteredRequests = useMemo(() => {
+    if (reqFilter === 'all') return allSubscriptions;
+    return allSubscriptions.filter((s) => s.status === reqFilter);
+  }, [allSubscriptions, reqFilter]);
+
+  const filteredVideoCourses = useMemo(() => {
+    const q = videoCourseSearch.trim().toLowerCase();
+    if (!q) return courses;
+    return courses.filter(
+      (c) =>
+        c.title.toLowerCase().includes(q) ||
+        c.majorName.toLowerCase().includes(q) ||
+        c.instructorName.toLowerCase().includes(q),
+    );
+  }, [courses, videoCourseSearch]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return allUsers;
+    return allUsers.filter(
+      (u) =>
+        u.displayName.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.uid.toLowerCase().includes(q),
+    );
+  }, [allUsers, userSearch]);
+
+  // --- Handlers ---
+  const handleAddMajor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const name = sanitizeText(majorName, ACADEMY_LIMITS.MAX_NAME_LEN);
+    if (name.length < 2) {
+      showError('اسم التخصص يجب أن يكون حرفين على الأقل.');
+      return;
+    }
+    setBusy(true);
+    const id = makeSafeDocId('major');
+    try {
+      await setDoc(doc(db, 'majors', id), {
+        name,
+        degreeType: majorDegree,
+        description: sanitizeText(majorDesc, ACADEMY_LIMITS.MAX_MAJOR_DESC_LEN),
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setMajorName('');
+      setMajorDesc('');
+      setCourseMajorId(id);
+      showSuccess(`تمت إضافة التخصص "${name}" (${formatDegreeLabel(majorDegree)}) بنجاح.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `majors/${id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteMajor = async (majorId: string) => {
+    setBusy(true);
+    try {
+      await deleteDoc(doc(db, 'majors', majorId));
+      showSuccess('تم حذف التخصص.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `majors/${majorId}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const selectedMajor = majors.find((m) => m.id === courseMajorId);
+    if (!selectedMajor) {
+      showError('يرجى اختيار التخصص أولاً (أضف تخصصاً إن لم يكن موجوداً).');
+      return;
+    }
+    const title = sanitizeText(courseTitle, ACADEMY_LIMITS.MAX_TITLE_LEN);
+    const instructor = sanitizeText(instructorName, ACADEMY_LIMITS.MAX_NAME_LEN);
+    const priceNum = Number(coursePrice);
+    if (title.length < 2 || instructor.length < 2 || Number.isNaN(priceNum) || priceNum < 0) {
+      showError('يرجى التأكد من إدخال اسم المادة واسم المحاضر وقيمة اشتراك صحيحة.');
+      return;
+    }
+
+    setBusy(true);
+    const id = makeSafeDocId('course');
+    try {
+      await setDoc(doc(db, 'courses', id), {
+        title,
+        instructorName: instructor,
+        majorId: selectedMajor.id,
+        majorName: selectedMajor.name,
+        degreeType: selectedMajor.degreeType,
+        description: sanitizeText(courseDesc, ACADEMY_LIMITS.MAX_DESC_LEN),
+        subscriptionPrice: priceNum,
+        currency: sanitizeText(courseCurrency || 'دينار', 20),
+        videoCount: 0,
+        maxVideos: ACADEMY_LIMITS.MAX_VIDEOS_PER_COURSE,
+        previewVideo: null,
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setCourseTitle('');
+      setInstructorName('');
+      setCourseDesc('');
+      setSelectedVideoCourseId(id);
+      showSuccess(`تمت إضافة مادة "${title}" تحت تخصص ${selectedMajor.name}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `courses/${id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteCourse = async (courseId: string) => {
+    setBusy(true);
+    try {
+      await deleteDoc(doc(db, 'courses', courseId));
+      showSuccess('تم حذف المادة.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `courses/${courseId}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !selectedVideoCourseId) {
+      showError('اختر المادة من القائمة أولاً.');
+      return;
+    }
+    if (courseVideos.length >= ACADEMY_LIMITS.MAX_VIDEOS_PER_COURSE) {
+      showError('تم الوصول للحد الأقصى (30 فيديو) لهذه المادة.');
+      return;
+    }
+    const cleanUrl = sanitizeSafeUrl(videoUrl);
+    if (!cleanUrl) {
+      showError('رابط الفيديو يجب أن يبدأ بـ https:// أو http://');
+      return;
+    }
+    const title = sanitizeText(videoTitle, 160);
+    if (!title) {
+      showError('يرجى إدخال عنوان الفيديو.');
+      return;
+    }
+
+    setBusy(true);
+    const nextOrder = courseVideos.length + 1;
+    const newItem: CourseVideoItem = {
+      id: makeSafeDocId('vid'),
+      title,
+      url: cleanUrl,
+      durationLabel: sanitizeText(videoDuration || '15:00', 40),
+      orderIndex: nextOrder,
+    };
+    const updatedVideos = [...courseVideos, newItem];
+
+    try {
+      await setDoc(doc(db, 'courseContent', selectedVideoCourseId), {
+        courseId: selectedVideoCourseId,
+        videos: updatedVideos,
+        updatedBy: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+      await updateDoc(doc(db, 'courses', selectedVideoCourseId), {
+        videoCount: updatedVideos.length,
+        previewVideo: updatedVideos[0] ? { ...updatedVideos[0], orderIndex: 1 } : null,
+        updatedAt: serverTimestamp(),
+      });
+      setCourseVideos(updatedVideos);
+      setVideoTitle('');
+      setVideoUrl('');
+      showSuccess(`تمت إضافة الدرس رقم ${nextOrder} إلى المادة (${updatedVideos.length}/30).`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `courseContent/${selectedVideoCourseId}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteVideo = async (videoId: string) => {
+    if (!user || !selectedVideoCourseId) return;
+    setBusy(true);
+    const updatedVideos = courseVideos
+      .filter((v) => v.id !== videoId)
+      .map((v, idx) => ({ ...v, orderIndex: idx + 1 }));
+
+    try {
+      await setDoc(doc(db, 'courseContent', selectedVideoCourseId), {
+        courseId: selectedVideoCourseId,
+        videos: updatedVideos,
+        updatedBy: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+      await updateDoc(doc(db, 'courses', selectedVideoCourseId), {
+        videoCount: updatedVideos.length,
+        previewVideo: updatedVideos[0] ? { ...updatedVideos[0], orderIndex: 1 } : null,
+        updatedAt: serverTimestamp(),
+      });
+      setCourseVideos(updatedVideos);
+      showSuccess('تم حذف الفيديو وتحديث الترتيب.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `courseContent/${selectedVideoCourseId}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDecision = async (sub: SubscriptionRequest, decision: 'approved' | 'rejected') => {
+    setBusy(true);
+    const subRef = doc(db, 'subscriptions', sub.id);
+    const adminNote = sanitizeText(noteBySub[sub.id] || '', ACADEMY_LIMITS.MAX_NOTE_LEN);
+
+    try {
+      if (decision === 'rejected') {
+        await updateDoc(subRef, {
+          status: 'rejected',
+          grantedDurationDays: 0,
+          grantedDurationLabel: '',
+          adminNote,
+          approvedAt: null,
+          expiresAt: null,
+          updatedAt: serverTimestamp(),
+        });
+        showSuccess(`تم رفض طلب الطالب ${sub.studentName}.`);
+      } else {
+        const choice = durationChoiceBySub[sub.id] || String(sub.requestedDurationMonths === 2 ? 60 : 120);
+        let days = 120;
+        let label = '4 أشهر (120 يوم)';
+        if (choice === 'custom') {
+          const parsed = parseInt(customDaysBySub[sub.id] || '30', 10);
+          days = Math.min(Math.max(Number.isNaN(parsed) ? 30 : parsed, 1), 1000);
+          label = `${days} يوم`;
+        } else {
+          days = parseInt(choice, 10) || 120;
+          if (days === 60) label = 'شهرين (60 يوم)';
+          else if (days === 90) label = '3 أشهر (90 يوم)';
+          else if (days === 120) label = '4 أشهر (120 يوم)';
+          else if (days === 14) label = 'أسبوعين (14 يوم)';
+          else if (days === 365) label = 'سنة كاملة (365 يوم)';
+          else label = `${days} يوم`;
+        }
+
+        const expireDate = new Date();
+        expireDate.setDate(expireDate.getDate() + days);
+
+        await updateDoc(subRef, {
+          status: 'approved',
+          grantedDurationDays: days,
+          grantedDurationLabel: label,
+          adminNote,
+          approvedAt: serverTimestamp(),
+          expiresAt: Timestamp.fromDate(expireDate),
+          updatedAt: serverTimestamp(),
+        });
+        showSuccess(`تم قبول اشتراك ${sub.studentName} في "${sub.courseTitle}" لمدة ${label}.`);
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `subscriptions/${sub.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddQuestionItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const targetCourse = courses.find((c) => c.id === qCourseId);
+    if (!targetCourse) {
+      showError('اختر المادة التي سيتبع لها ملف الأسئلة.');
+      return;
+    }
+    const cleanUrl = sanitizeSafeUrl(qFileUrl);
+    if (!cleanUrl) {
+      showError('رابط الملف يجب أن يكون رابطاً صحيحاً يبدأ بـ https:// أو http://');
+      return;
+    }
+    const fileTitle = sanitizeText(qFileTitle, ACADEMY_LIMITS.MAX_FILE_TITLE_LEN);
+    const fileName = sanitizeText(qFileName, ACADEMY_LIMITS.MAX_FILE_NAME_LEN);
+    if (fileTitle.length < 2 || fileName.length < 2) {
+      showError('أدخل عنوان الملف واسم الملف.');
+      return;
+    }
+
+    setBusy(true);
+    const id = makeSafeDocId('qitem');
+    try {
+      await setDoc(doc(db, 'questionItems', id), {
+        courseId: targetCourse.id,
+        courseTitle: targetCourse.title,
+        majorName: targetCourse.majorName,
+        degreeType: targetCourse.degreeType,
+        fileTitle,
+        fileName,
+        fileUrl: cleanUrl,
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setQFileTitle('');
+      setQFileName('');
+      setQFileUrl('');
+      showSuccess(`تمت إضافة ملف الأسئلة "${fileTitle}" لمادة ${targetCourse.title}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `questionItems/${id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteQuestionItem = async (itemId: string) => {
+    setBusy(true);
+    try {
+      await deleteDoc(doc(db, 'questionItems', itemId));
+      showSuccess('تم حذف الملف من مكتبة الأسئلة.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `questionItems/${itemId}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveInquirySettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    if (inqLink.trim() && !sanitizeSafeUrl(inqLink)) {
+      showError('رابط التواصل الإضافي يجب أن يبدأ بـ https:// أو http:// أو اتركه فارغاً.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await setDoc(doc(db, 'settings', 'inquiry'), {
+        title: sanitizeText(inqTitle || 'للاستفسار والاشتراك في المواد', 150),
+        instructions: sanitizeText(inqInstructions || 'تواصل معنا لإتمام الاشتراك.', 2000),
+        whatsappNumber: sanitizeText(inqWhatsapp, 40),
+        phoneNumber: sanitizeText(inqPhone, 40),
+        paymentMethods: sanitizeText(inqPayments, 1000),
+        contactLink: inqLink.trim() ? sanitizeSafeUrl(inqLink) || '' : '',
+        workingHours: sanitizeText(inqHours, 200),
+        isPublic: true,
+        updatedBy: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+      showSuccess('تم حفظ إعدادات زر "للاستفسار والاشتراك" بنجاح.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/inquiry');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const uid = newAdminUid.trim();
+    const email = newAdminEmail.trim();
+    if (!ACADEMY_LIMITS.ID_REGEX.test(uid) || uid.length > 128 || !email.includes('@')) {
+      showError('تأكد من صحة معرف المستخدم (UID) والبريد الإلكتروني.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await setDoc(doc(db, 'admins', uid), {
+        uid,
+        email: sanitizeText(email, 200),
+        addedBy: user.uid,
+        createdAt: serverTimestamp(),
+      });
+      setNewAdminUid('');
+      setNewAdminEmail('');
+      showSuccess('تمت إضافة المشرف الجديد بنجاح.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `admins/${uid}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSeedStarterData = async () => {
+    if (!user) return;
+    setBusy(true);
+    try {
+      const csMajorId = makeSafeDocId('major_cs');
+      const misMajorId = makeSafeDocId('major_mis');
+      const dipMajorId = makeSafeDocId('major_dip');
+
+      await setDoc(doc(db, 'majors', csMajorId), {
+        name: 'علم الحاسوب',
+        degreeType: 'bachelor',
+        description: 'مواد البرمجة الأساسية، الخوارزميات، وتراكيب البيانات لتخصص علم الحاسوب.',
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, 'majors', misMajorId), {
+        name: 'نظم المعلومات الحاسوبية',
+        degreeType: 'bachelor',
+        description: 'تحليل النظم وقواعد البيانات وتطوير تطبيقات الأعمال.',
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, 'majors', dipMajorId), {
+        name: 'دبلوم البرمجة وتطوير الويب',
+        degreeType: 'diploma',
+        description: 'شروحات عملية مكثفة لطلبة الدبلوم التقني.',
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      const cppId = makeSafeDocId('course_cpp');
+      const dsId = makeSafeDocId('course_ds');
+      const webDipId = makeSafeDocId('course_web');
+
+      const firstCppVideo = {
+        id: 'v1',
+        title: 'الدرس 1: المتغيرات والإدخال والإخراج في C++',
+        url: 'https://www.youtube.com/watch?v=vLnPwxZdW4Y',
+        durationLabel: '22:30',
+        orderIndex: 1,
+      };
+
+      await setDoc(doc(db, 'courses', cppId), {
+        title: 'أساسيات البرمجة بلغة C++',
+        instructorName: 'أ. عبد الله فخري',
+        majorId: csMajorId,
+        majorName: 'علم الحاسوب',
+        degreeType: 'bachelor',
+        description: 'شرح شامل من الصفر حتى الدوال والمصفوفات والمؤشرات مع حل أسئلة امتحانات.',
+        subscriptionPrice: 15,
+        currency: 'دينار',
+        videoCount: 3,
+        maxVideos: 30,
+        previewVideo: firstCppVideo,
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await setDoc(doc(db, 'courseContent', cppId), {
+        courseId: cppId,
+        videos: [
+          firstCppVideo,
+          {
+            id: 'v2',
+            title: 'الدرس 2: الجمل الشرطية والحلقات التكرارية',
+            url: 'https://www.youtube.com/watch?v=vLnPwxZdW4Y',
+            durationLabel: '28:15',
+            orderIndex: 2,
+          },
+          {
+            id: 'v3',
+            title: 'الدرس 3: المصفوفات والدوال وحل نماذج فيرست',
+            url: 'https://www.youtube.com/watch?v=vLnPwxZdW4Y',
+            durationLabel: '31:00',
+            orderIndex: 3,
+          },
+        ],
+        updatedBy: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+
+      await setDoc(doc(db, 'courses', dsId), {
+        title: 'تراكيب البيانات (Data Structures)',
+        instructorName: 'أ. عبد الله فخري',
+        majorId: csMajorId,
+        majorName: 'علم الحاسوب',
+        degreeType: 'bachelor',
+        description: 'شرح Linked Lists و Stacks و Queues والأشجار مع التطبيق العملي.',
+        subscriptionPrice: 20,
+        currency: 'دينار',
+        videoCount: 0,
+        maxVideos: 30,
+        previewVideo: null,
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await setDoc(doc(db, 'courses', webDipId), {
+        title: 'مقدمة في تصميم صفحات الويب',
+        instructorName: 'م. سامي العلي',
+        majorId: dipMajorId,
+        majorName: 'دبلوم البرمجة وتطوير الويب',
+        degreeType: 'diploma',
+        description: 'أساسيات HTML5 و CSS3 وبناء المشاريع الجامعية لطلبة الدبلوم.',
+        subscriptionPrice: 12,
+        currency: 'دينار',
+        videoCount: 0,
+        maxVideos: 30,
+        previewVideo: null,
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await setDoc(doc(db, 'questionItems', makeSafeDocId('q_cpp')), {
+        courseId: cppId,
+        courseTitle: 'أساسيات البرمجة بلغة C++',
+        majorName: 'علم الحاسوب',
+        degreeType: 'bachelor',
+        fileTitle: 'بنك أسئلة الفيرست والميد مع الحلول النموذجية',
+        fileName: 'CPP_Midterm_Bank_2026.pdf',
+        fileUrl: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await setDoc(doc(db, 'settings', 'inquiry'), {
+        title: 'للاستفسار والاشتراك في المواد',
+        instructions:
+          'لإتمام الاشتراك في أي مادة: أرسل طلب الاشتراك من صفحة المادة، ثم تواصل معنا عبر الواتساب مع إرسال صورة الحوالة ليتم تفعيل الشرح على حسابك مباشرة.',
+        whatsappNumber: '+962790000000',
+        phoneNumber: '+962790000000',
+        paymentMethods: 'تحويل CliQ / محفظة زين كاش / تحويل بنكي',
+        contactLink: '',
+        workingHours: 'يومياً من الساعة 9:00 صباحاً حتى 10:00 مساءً',
+        isPublic: true,
+        updatedBy: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+
+      showSuccess('تم إنشاء التخصصات والمواد النموذجية وإعدادات الاستفسار بنجاح!');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'seed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+      {/* Independent Admin Console Top Header */}
+      <div className="bg-slate-900 dark:bg-slate-900/95 text-white border-b border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <img
+              src="/src/assets/images/sai_academy_logo_1796038160323.jpg"
+              alt="شعار سعي أكاديمي"
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 rounded-lg object-contain bg-white"
+            />
+            <div>
+              <h1 className="text-lg font-bold">لوحة إدارة سعي أكاديمي</h1>
+              <p className="text-xs text-slate-400">
+                إدارة مستقلة للتخصصات والمواد والفيديوهات وطلبات الاشتراك
+              </p>
+            </div>
           </div>
-          <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-            صفحة الإدارة المستقلة
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-            هذه الصفحة مخصصة لمشرف منصة سعي أكاديمي فقط. يرجى تسجيل الدخول بحساب الإدارة المعتمد للمتابعة.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={onOpenAuth}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold cursor-pointer"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'التبديل للنمط الفاتح' : 'التبديل للنمط المظلم'}
+              title={theme === 'dark' ? 'النمط الفاتح' : 'النمط المظلم'}
+              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors shrink-0"
             >
-              تسجيل دخول المشرف
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4 text-slate-200" />
+              )}
             </button>
+            {majors.length === 0 && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleSeedStarterData()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>تعبئة بيانات بداية جاهزة</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onExitAdmin}
-              className="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium transition-colors whitespace-nowrap"
             >
-              العودة للموقع
+              <ArrowRight className="w-4 h-4" />
+              <span>العودة لموقع الطلاب</span>
             </button>
           </div>
         </div>
       </div>
-    );
-  }
 
-  const notify = (type: 'ok' | 'err', text: string) => {
-    setStatusBanner({ type, text });
-  };
-
-  const handleSeedDatabase = async () => {
-    setSeeding(true);
-    try {
-      await seedInitialDatabase();
-      notify('ok', 'تمت تهيئة قاعدة البيانات بالتخصصات والمواد (30 درساً لكل مادة) ومكتبة الأسئلة بنجاح.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'فشل تهيئة البيانات.');
-    } finally {
-      setSeeding(false);
-    }
-  };
-
-  const handleAddMajor = async (e: FormEvent) => {
-    e.preventDefault();
-    if (majorName.trim().length < 2) {
-      notify('err', 'يرجى إدخال اسم التخصص.');
-      return;
-    }
-    try {
-      await saveMajor(
-        {
-          id: '',
-          name: majorName.trim(),
-          degreeLevel: majorDegree,
-          description: majorDesc.trim(),
-          isPublished: true,
-        },
-        true,
-      );
-      setMajorName('');
-      setMajorDesc('');
-      notify('ok', 'تمت إضافة التخصص بنجاح.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'تعذّر إضافة التخصص.');
-    }
-  };
-
-  const handleAddCourse = async (e: FormEvent) => {
-    e.preventDefault();
-    const chosenMajor = majors.find((m) => m.id === courseMajorId);
-    if (!chosenMajor) {
-      notify('err', 'يرجى إضافة أو اختيار التخصص أولاً.');
-      return;
-    }
-    if (courseTitle.trim().length < 2 || instructorName.trim().length < 2) {
-      notify('err', 'يرجى إدخال اسم المادة واسم الشارح.');
-      return;
-    }
-    try {
-      const videoCount = Math.max(1, Math.min(30, Number(courseVideoCount) || 30));
-      const newCourseId = await saveCourse(
-        {
-          id: '',
-          title: courseTitle.trim(),
-          instructorName: instructorName.trim(),
-          majorId: chosenMajor.id,
-          majorName: chosenMajor.name,
-          degreeLevel: chosenMajor.degreeLevel,
-          price: Math.max(0, Number(coursePrice) || 0),
-          currency: 'د.أ',
-          videoCount,
-          description: courseDesc.trim(),
-          thumbnailUrl: `${import.meta.env.BASE_URL}src/assets/images/course_cs_programming_1796041918907.jpg`,
-          lessonSummaries: buildThirtyLessonSummaries(courseTitle.trim()).slice(0, videoCount),
-          isPublished: true,
-        },
-        true,
-      );
-      setSelectedVideoCourseId(newCourseId);
-      setCourseTitle('');
-      setInstructorName('');
-      setCourseDesc('');
-      notify('ok', 'تمت إضافة المادة وتجهيز قائمة الـ 30 درساً بنجاح.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'تعذّر حفظ المادة.');
-    }
-  };
-
-  const handleSaveLesson = async (e: FormEvent) => {
-    e.preventDefault();
-    const selectedCourse = courses.find((c) => c.id === selectedVideoCourseId);
-    if (!selectedCourse) {
-      notify('err', 'اختر مادة أولاً من القائمة.');
-      return;
-    }
-    if (!isSafeHttpUrl(lessonVideoUrl)) {
-      notify('err', 'رابط الفيديو يجب أن يبدأ بـ https:// أو http://.');
-      return;
-    }
-    if (!lessonTitle.trim()) {
-      notify('err', 'يرجى إدخال عنوان الفيديو.');
-      return;
-    }
-    try {
-      const newLesson: CourseLesson = {
-        id: `lesson_${lessonNumber}`,
-        courseId: selectedCourse.id,
-        lessonNumber,
-        title: lessonTitle.trim(),
-        videoUrl: lessonVideoUrl.trim(),
-        duration: lessonDuration.trim() || '20:00',
-        notes: lessonNotes.trim(),
-      };
-      await saveCourseLesson(selectedCourse, newLesson);
-      const updatedList = await listCourseLessonsAdmin(selectedCourse.id);
-      setCourseLessons(updatedList);
-      notify('ok', `تم حفظ الفيديو رقم ${lessonNumber} لمادة "${selectedCourse.title}" بنجاح.`);
-      if (lessonNumber < 30) {
-        setLessonNumber(lessonNumber + 1);
-      }
-      setLessonTitle('');
-      setLessonNotes('');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'تعذّر حفظ الفيديو.');
-    }
-  };
-
-  const handleAddQuestionFile = async (e: FormEvent) => {
-    e.preventDefault();
-    const chosenCourse = courses.find((c) => c.id === qCourseId);
-    if (!chosenCourse) {
-      notify('err', 'اختر المادة أولاً.');
-      return;
-    }
-    if (!qTitle.trim() || !qFileName.trim() || !isSafeHttpUrl(qFileUrl)) {
-      notify('err', 'يرجى إدخال عنوان الملف واسم الملف ورابط https:// صالح.');
-      return;
-    }
-    try {
-      await saveQuestionFile(
-        {
-          id: '',
-          courseId: chosenCourse.id,
-          courseTitle: chosenCourse.title,
-          majorName: chosenCourse.majorName,
-          title: qTitle.trim(),
-          fileName: qFileName.trim(),
-          fileUrl: qFileUrl.trim(),
-          isPublished: true,
-        },
-        true,
-      );
-      setQTitle('');
-      setQFileName('');
-      setQFileUrl('');
-      notify('ok', 'تمت إضافة ملف الأسئلة إلى مكتبة الأسئلة وإرسال إشعار للطلبة بنجاح.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'تعذّر إضافة ملف الأسئلة.');
-    }
-  };
-
-  const handleSaveInquiry = async (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      await saveInquirySettings(inqForm);
-      notify('ok', 'تم حفظ بيانات زر "للاستفسار والاشتراك" بنجاح.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'تعذّر حفظ إعدادات التواصل.');
-    }
-  };
-
-  const handleDecision = async (req: SubscriptionRequest, decision: 'approved' | 'rejected') => {
-    const months = durationMap[req.id] ?? req.requestedMonths ?? 4;
-    const note = adminNoteMap[req.id] ?? '';
-    try {
-      await decideSubscriptionRequest({
-        request: req,
-        decision,
-        durationMonths: months,
-        adminNote: note,
-      });
-      notify(
-        'ok',
-        decision === 'approved'
-          ? `تم قبول اشتراك ${req.studentName} في مادة ${req.courseTitle} لمدة ${months} أشهر وإرسال إشعار للطالب.`
-          : `تم رفض طلب ${req.studentName}.`,
-      );
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'تعذّر تحديث حالة الطلب.');
-    }
-  };
-
-  const pendingCount = requests.filter((r) => r.status === 'pending').length;
-
-  const sidebarItems: { id: AdminTab; label: string; icon: typeof Inbox; count?: number }[] = [
-    { id: 'requests', label: 'طلبات الاشتراك', icon: Inbox, count: pendingCount },
-    { id: 'majors', label: 'التخصصات (دبلوم/بكالوريوس)', icon: GraduationCap },
-    { id: 'courses', label: 'المواد الدراسية', icon: BookOpen },
-    { id: 'videos', label: 'إضافة فيديوهات الشرح (30)', icon: Film },
-    { id: 'questions', label: 'مكتبة الأسئلة', icon: FileText },
-    { id: 'inquiry', label: 'إعدادات الاستفسار والدفع', icon: PhoneCall },
-  ];
-
-  const activeVideoCourse = courses.find((c) => c.id === selectedVideoCourseId);
-
-  return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col">
-      {/* Independent Admin Top Bar */}
-      <header className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
-        <div className="flex items-center gap-3">
-          <img
-            src={`${import.meta.env.BASE_URL}src/assets/images/sai_academy_logo_1796041918326.jpg`}
-            alt="شعار سعي أكاديمي"
-            referrerPolicy="no-referrer"
-            className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700"
-          />
-          <div>
-            <div className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-              لوحة تحكم الإدارة — سعي أكاديمي
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              صفحة مستقلة لإدارة التخصصات والمواد والفيديوهات وطلبات الطلبة
-            </div>
+      {/* Summary KPI Bar */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">طلبات قيد الانتظار</p>
+            <p className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+              {pendingCount}
+            </p>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">التخصصات والمواد</p>
+            <p className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
+              {majors.length} تخصص · {courses.length} مادة
+            </p>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">ملفات مكتبة الأسئلة</p>
+            <p className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
+              {questionItems.length}
+            </p>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">
+              الحسابات المسجلة (سعة 10,000+)
+            </p>
+            <p className="text-2xl font-extrabold text-blue-700 dark:text-blue-400 tabular-nums">
+              {allUsers.length}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <div className="hidden md:flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 font-mono-tabular">
-            <Users className="w-3.5 h-3.5" />
-            <span>{users.length} حساب مسجل</span>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleDark}
-            aria-label={isDark ? 'الوضع الفاتح' : 'الوضع الداكن'}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={onExitAdmin}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap cursor-pointer"
-          >
-            <ArrowRight className="w-3.5 h-3.5" />
-            <span>عرض موقع الطلبة</span>
-          </button>
-        </div>
-      </header>
-
-      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Sidebar */}
-        <aside className="lg:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 space-y-1">
-          {sidebarItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
+        {/* Admin Navigation Tabs */}
+        <div className="flex flex-wrap items-center gap-2 pb-4 border-b border-slate-200 dark:border-slate-800 mb-6">
+          {[
+            { id: 'requests', label: `طلبات الاشتراك (${pendingCount})`, icon: ClipboardList },
+            { id: 'catalog', label: 'التخصصات والمواد', icon: Layers },
+            { id: 'videos', label: 'إضافة الفيديوهات (30/مادة)', icon: Video },
+            { id: 'questions', label: 'مكتبة الأسئلة', icon: FileText },
+            { id: 'inquiry', label: 'زر الاستفسار والاشتراك', icon: MessageSquare },
+            { id: 'users', label: 'الحسابات والمشرفين', icon: Users },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = section === tab.id;
             return (
               <button
-                key={item.id}
+                key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full text-right px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                onClick={() => {
+                  setSection(tab.id as AdminSection);
+                  setStatusNotice(null);
+                }}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-blue-700 text-white dark:bg-sky-500 dark:text-slate-950'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-blue-700 dark:bg-blue-600 text-white'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {typeof item.count === 'number' && item.count > 0 && (
-                  <span className="font-mono-tabular text-xs px-1.5 py-0.5 rounded bg-white/20">
-                    {item.count}
-                  </span>
-                )}
+                <Icon className="w-4 h-4" />
+                <span>{tab.label}</span>
               </button>
             );
           })}
+        </div>
 
-          <div className="pt-3 mt-3 border-t border-slate-200 dark:border-slate-800">
+        {statusNotice && (
+          <div
+            className={`mb-6 p-4 rounded-xl border text-sm flex items-center justify-between gap-3 ${
+              statusNotice.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
+                : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/70 text-red-800 dark:text-red-300'
+            }`}
+          >
+            <span>{statusNotice.text}</span>
             <button
               type="button"
-              disabled={seeding}
-              onClick={handleSeedDatabase}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              onClick={() => setStatusNotice(null)}
+              className="text-xs underline shrink-0"
             >
-              <Database className="w-4 h-4 text-blue-700 dark:text-sky-400" />
-              <span>{seeding ? 'جاري التهيئة...' : 'تعبئة بيانات البداية في القاعدة'}</span>
+              إخفاء
             </button>
           </div>
-        </aside>
+        )}
 
-        {/* Main Admin Workspace */}
-        <main className="lg:col-span-9 space-y-6">
-          {statusBanner && (
-            <div
-              className={`p-4 rounded-xl border text-sm flex items-center justify-between gap-4 ${
-                statusBanner.type === 'ok'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-200'
-                  : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-900 text-red-800 dark:text-red-200'
-              }`}
-            >
-              <span>{statusBanner.text}</span>
-              <button
-                type="button"
-                onClick={() => setStatusBanner(null)}
-                aria-label="إخفاء التنبيه"
-                className="p-1 rounded hover:bg-black/5 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {/* TAB 1: Subscription Requests */}
-          {activeTab === 'requests' && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                    طلبات الاشتراك الواردة ({requests.length})
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    راجع طلب الطالب، حدد مدة العرض المطلوبة، ثم اضغط قبول لتفعيل الدروس الـ 30 أو رفض.
-                  </p>
-                </div>
+        {/* SECTION 1: Subscription Requests */}
+        {section === 'requests' && (
+          <div className="pb-12 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                  طلبات اشتراك الطلاب
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  اختر قبول أو رفض وحدد مدة العرض المناسبة للطالب بعد تأكيد الدفع (المدة الموسمية
+                  الحالية: {season.label}).
+                </p>
               </div>
+              <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800/80 rounded-xl">
+                {(
+                  [
+                    ['pending', 'قيد الانتظار'],
+                    ['approved', 'مقبولة'],
+                    ['rejected', 'مرفوضة'],
+                    ['all', 'الكل'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setReqFilter(key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                      reqFilter === key
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-              {requests.length === 0 ? (
-                <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-                  لا توجد طلبات اشتراك حالياً. عند ضغط الطالب على "طلب اشتراك" سيظهر طلبه هنا فوراً.
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {requests.map((req) => {
-                    const selectedMonths = durationMap[req.id] ?? req.approvedMonths ?? req.requestedMonths ?? 4;
-                    return (
-                      <div
-                        key={req.id}
-                        className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-4"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <div className="font-bold text-sm text-slate-900 dark:text-white">
-                              {req.studentName} — <span className="text-blue-700 dark:text-sky-400">{req.courseTitle}</span>
-                            </div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-2 pt-0.5">
-                              <span dir="ltr">{req.studentEmail}</span>
-                              {req.studentPhone && (
-                                <>
-                                  <span>·</span>
-                                  <span dir="ltr">{req.studentPhone}</span>
-                                </>
-                              )}
-                              <span>·</span>
-                              <span>{req.majorName}</span>
-                              <span>·</span>
-                              <span className="font-mono-tabular">{req.price} د.أ</span>
-                            </div>
+            {filteredRequests.length === 0 ? (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+                لا توجد طلبات في هذا القسم حالياً.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredRequests.map((sub) => {
+                  const defaultDuration = String(
+                    sub.requestedDurationMonths === 2 ? 60 : 120,
+                  );
+                  const selectedDuration = durationChoiceBySub[sub.id] || defaultDuration;
+                  const expiresDate = sub.expiresAt?.toDate ? sub.expiresAt.toDate() : null;
+
+                  return (
+                    <div
+                      key={sub.id}
+                      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
+                    >
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
+                            <span
+                              className={`font-semibold ${
+                                sub.status === 'approved'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : sub.status === 'rejected'
+                                    ? 'text-red-600 dark:text-red-400'
+                                    : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {sub.status === 'approved'
+                                ? 'مفعل'
+                                : sub.status === 'rejected'
+                                  ? 'مرفوض'
+                                  : 'بانتظار التأكيد'}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{formatDegreeLabel(sub.degreeType)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{sub.majorName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              المدة الموسمية المطلوبة: {sub.requestedDurationLabel}
+                            </span>
                           </div>
-
-                          <span
-                            className={`text-xs font-bold shrink-0 ${
-                              req.status === 'approved'
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : req.status === 'rejected'
-                                  ? 'text-red-600 dark:text-red-400'
-                                  : 'text-amber-700 dark:text-amber-400'
-                            }`}
-                          >
-                            {req.status === 'approved'
-                              ? `مقبول (${req.approvedMonths || req.requestedMonths} أشهر)`
-                              : req.status === 'rejected'
-                                ? 'مرفوض'
-                                : 'قيد الانتظار'}
-                          </span>
+                          <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                            {sub.courseTitle} — {sub.studentName}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400 mt-1">
+                            <span dir="ltr">{sub.studentEmail}</span>
+                            {sub.studentPhone && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span dir="ltr">هاتف/واتساب: {sub.studentPhone}</span>
+                              </>
+                            )}
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">قيمة الاشتراك: {sub.price}</span>
+                          </div>
+                          {sub.status === 'approved' && expiresDate && (
+                            <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1.5 tabular-nums">
+                              مدة العرض المحددة: {sub.grantedDurationLabel} (ينتهي في{' '}
+                              {formatArabicDate(expiresDate)})
+                            </p>
+                          )}
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                          <div className="sm:col-span-4">
-                            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                              تحديد مدة العرض (بالأشهر)
-                            </label>
-                            <select
-                              value={selectedMonths}
-                              onChange={(e) =>
-                                setDurationMap((prev) => ({ ...prev, [req.id]: Number(e.target.value) }))
-                              }
-                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
-                            >
-                              <option value={1}>شهر واحد (1)</option>
-                              <option value={2}>شهرين (2) — صيفي</option>
-                              <option value={3}>3 أشهر</option>
-                              <option value={4}>4 أشهر — فصلي</option>
-                              <option value={6}>6 أشهر</option>
-                              <option value={12}>سنة كاملة (12)</option>
-                            </select>
-                          </div>
+                        {/* Admin Decision Controls */}
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+                          <select
+                            value={selectedDuration}
+                            onChange={(e) =>
+                              setDurationChoiceBySub((prev) => ({
+                                ...prev,
+                                [sub.id]: e.target.value,
+                              }))
+                            }
+                            aria-label="تحديد مدة العرض"
+                            className="px-3 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                          >
+                            <option value="120">4 أشهر (120 يوم)</option>
+                            <option value="60">شهرين (60 يوم)</option>
+                            <option value="90">3 أشهر (90 يوم)</option>
+                            <option value="14">أسبوعين (14 يوم)</option>
+                            <option value="365">سنة (365 يوم)</option>
+                            <option value="custom">مدة مخصصة بالأيام</option>
+                          </select>
 
-                          <div className="sm:col-span-4">
-                            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
-                              ملاحظة إدارية (اختياري)
-                            </label>
+                          {selectedDuration === 'custom' && (
                             <input
-                              type="text"
-                              value={adminNoteMap[req.id] ?? req.adminNote ?? ''}
+                              type="number"
+                              min={1}
+                              max={1000}
+                              value={customDaysBySub[sub.id] || '45'}
                               onChange={(e) =>
-                                setAdminNoteMap((prev) => ({ ...prev, [req.id]: e.target.value }))
+                                setCustomDaysBySub((prev) => ({
+                                  ...prev,
+                                  [sub.id]: e.target.value,
+                                }))
                               }
-                              placeholder="تم التحقق من الحوالة..."
-                              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                              placeholder="عدد الأيام"
+                              className="w-24 px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl tabular-nums"
                             />
-                          </div>
+                          )}
 
-                          <div className="sm:col-span-4 flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleDecision(req, 'approved')}
-                              className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>قبول</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDecision(req, 'rejected')}
-                              className="flex-1 py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                              <span>رفض</span>
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDecision(sub, 'approved')}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 dark:bg-emerald-600 hover:bg-emerald-800 dark:hover:bg-emerald-500 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>قبول وتفعيل</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleDecision(sub, 'rejected')}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/70 text-xs font-semibold transition-colors whitespace-nowrap"
+                          >
+                            <XCircle className="w-4 h-4" />
+                            <span>رفض</span>
+                          </button>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
 
-          {/* TAB 2: Majors */}
-          {activeTab === 'majors' && (
-            <div className="space-y-6">
+                      <div>
+                        <input
+                          type="text"
+                          maxLength={400}
+                          value={noteBySub[sub.id] ?? sub.adminNote ?? ''}
+                          onChange={(e) =>
+                            setNoteBySub((prev) => ({ ...prev, [sub.id]: e.target.value }))
+                          }
+                          placeholder="ملاحظة للطالب (اختياري، مثلاً سبب الرفض أو تفاصيل التفعيل)..."
+                          className="w-full px-3.5 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50/70 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SECTION 2: Majors & Courses */}
+        {section === 'catalog' && (
+          <div className="pb-12 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Add Major Form */}
+            <div className="lg:col-span-5 space-y-6">
               <form
                 onSubmit={handleAddMajor}
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
               >
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                  إضافة تخصص جامعي جديد
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  1. إضافة تخصص جديد (دبلوم أو بكالوريوس)
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      اسم التخصص
-                    </label>
-                    <input
-                      type="text"
-                      value={majorName}
-                      onChange={(e) => setMajorName(e.target.value)}
-                      placeholder="مثال: علم الحاسوب"
-                      maxLength={120}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      تصنيف التخصص (دبلوم أو بكالوريوس)
-                    </label>
-                    <select
-                      value={majorDegree}
-                      onChange={(e) => setMajorDegree(e.target.value as DegreeLevel)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                    >
-                      <option value="bachelor">بكالوريوس</option>
-                      <option value="diploma">دبلوم</option>
-                    </select>
-                  </div>
-                </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    وصف التخصص
+                    اسم التخصص
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={majorName}
+                    onChange={(e) => setMajorName(e.target.value)}
+                    placeholder="مثال: علم الحاسوب"
+                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    تصنيف التخصص
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMajorDegree('bachelor')}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors ${
+                        majorDegree === 'bachelor'
+                          ? 'bg-blue-700 dark:bg-blue-600 text-white border-blue-700 dark:border-blue-600'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      بكالوريوس
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMajorDegree('diploma')}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-colors ${
+                        majorDegree === 'diploma'
+                          ? 'bg-blue-700 dark:bg-blue-600 text-white border-blue-700 dark:border-blue-600'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      دبلوم
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    وصف التخصص (اختياري)
                   </label>
                   <textarea
                     rows={2}
+                    maxLength={400}
                     value={majorDesc}
                     onChange={(e) => setMajorDesc(e.target.value)}
-                    placeholder="نبذة مختصرة عن مواد التخصص..."
-                    maxLength={500}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    placeholder="وصف مختصر للتخصص والمواد المشمولة..."
+                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
                 </div>
+
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-sm font-semibold cursor-pointer"
+                  disabled={busy}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-700 dark:bg-blue-600 text-white text-sm font-semibold hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   <span>إضافة التخصص</span>
                 </button>
               </form>
 
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  التخصصات المسجلة ({majors.length})
-                </h3>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {majors.map((major) => (
-                    <div key={major.id} className="py-3 flex items-center justify-between gap-4">
-                      <div>
-                        <div className="font-bold text-sm text-slate-900 dark:text-white">
-                          {major.name} ·{' '}
-                          <span className="text-blue-700 dark:text-sky-400 font-semibold">
-                            {getDegreeLabel(major.degreeLevel)}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{major.description}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => deleteMajor(major.id)}
-                        aria-label={`حذف تخصص ${major.name}`}
-                        className="p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: Courses */}
-          {activeTab === 'courses' && (
-            <div className="space-y-6">
+              {/* Add Course Form */}
               <form
                 onSubmit={handleAddCourse}
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
               >
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                  إضافة مادة دراسية جديدة
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  2. إضافة مادة جديدة تحت تخصص
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  اختر التخصص (دبلوم أو بكالوريوس) ثم أضف اسم المادة واسم الشارح وقيمة الاشتراك وعدد الفيديوهات (30 فيديو).
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      التخصص والتصنيف
-                    </label>
-                    <select
-                      value={courseMajorId}
-                      onChange={(e) => setCourseMajorId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                    >
-                      {majors.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({getDegreeLabel(m.degreeLevel)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      اسم المادة
-                    </label>
-                    <input
-                      type="text"
-                      value={courseTitle}
-                      onChange={(e) => setCourseTitle(e.target.value)}
-                      placeholder="مثال: برمجة C++"
-                      maxLength={160}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      اسم الشارح (المدرس)
-                    </label>
-                    <input
-                      type="text"
-                      value={instructorName}
-                      onChange={(e) => setInstructorName(e.target.value)}
-                      placeholder="مثال: د. طارق العلي"
-                      maxLength={120}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        قيمة الاشتراك (د.أ)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={coursePrice}
-                        onChange={(e) => setCoursePrice(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-mono-tabular"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        عدد الفيديوهات
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={30}
-                        value={courseVideoCount}
-                        onChange={(e) => setCourseVideoCount(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-mono-tabular"
-                      />
-                    </div>
-                  </div>
-                </div>
+
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    وصف المادة
+                    اختر التخصص والتصنيف
+                  </label>
+                  <select
+                    required
+                    value={courseMajorId}
+                    onChange={(e) => setCourseMajorId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="">-- اختر التخصص (دبلوم / بكالوريوس) --</option>
+                    {majors.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({formatDegreeLabel(m.degreeType)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    اسم المادة
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={150}
+                    value={courseTitle}
+                    onChange={(e) => setCourseTitle(e.target.value)}
+                    placeholder="مثال: برمجة C++"
+                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    اسم المحاضر (الذي يشرح المادة)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={instructorName}
+                    onChange={(e) => setInstructorName(e.target.value)}
+                    placeholder="مثال: أ. محمد أحمد"
+                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      قيمة الاشتراك
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      step="0.5"
+                      required
+                      value={coursePrice}
+                      onChange={(e) => setCoursePrice(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      العملة
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={20}
+                      required
+                      value={courseCurrency}
+                      onChange={(e) => setCourseCurrency(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    وصف المادة (الحد الأقصى للفيديوهات: 30)
                   </label>
                   <textarea
                     rows={2}
+                    maxLength={1000}
                     value={courseDesc}
                     onChange={(e) => setCourseDesc(e.target.value)}
-                    placeholder="تفاصيل محاور المادة..."
-                    maxLength={1200}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    placeholder="محاور الشرح وما يغطيه الاشتراك..."
+                    className="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
                 </div>
+
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-sm font-semibold cursor-pointer"
+                  disabled={busy}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-blue-600 text-white text-sm font-semibold hover:bg-slate-800 dark:hover:bg-blue-500 transition-colors"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>حفظ المادة</span>
+                  <span>إضافة المادة</span>
                 </button>
               </form>
+            </div>
 
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            {/* Majors & Courses Lists */}
+            <div className="lg:col-span-7 space-y-6">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-4">
+                  التخصصات المضافة ({majors.length})
+                </h3>
+                {majors.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">لا توجد تخصصات بعد.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {majors.map((m) => (
+                      <div key={m.id} className="py-3 flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                            {m.name}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            التصنيف: {formatDegreeLabel(m.degreeType)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteMajor(m.id)}
+                          className="p-2 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
+                          title="حذف التخصص"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-4">
                   المواد المضافة ({courses.length})
                 </h3>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {courses.map((c) => (
-                    <div key={c.id} className="py-3 flex items-center justify-between gap-4">
-                      <div>
-                        <div className="font-bold text-sm text-slate-900 dark:text-white">
-                          {c.title}
+                {courses.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">لا توجد مواد بعد.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {courses.map((c) => (
+                      <div key={c.id} className="py-3.5 flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {c.title}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            <span>{c.majorName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{formatDegreeLabel(c.degreeType)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>المحاضر: {c.instructorName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              {c.videoCount}/30 فيديو
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              {c.subscriptionPrice} {c.currency}
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap gap-2">
-                          <span>{c.majorName} ({getDegreeLabel(c.degreeLevel)})</span>
-                          <span>·</span>
-                          <span>الشارح: {c.instructorName}</span>
-                          <span>·</span>
-                          <span className="font-mono-tabular">{c.videoCount} فيديو</span>
-                          <span>·</span>
-                          <span className="font-mono-tabular">{c.price} {c.currency}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedVideoCourseId(c.id);
+                              setSection('videos');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-medium hover:bg-blue-100 dark:hover:bg-blue-900/60"
+                          >
+                            الفيديوهات
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteCourse(c.id)}
+                            className="p-2 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
+                            title="حذف المادة"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => deleteCourse(c.id)}
-                        aria-label={`حذف مادة ${c.title}`}
-                        className="p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* TAB 4: Videos Manager with Scrollable Course Selector */}
-          {activeTab === 'videos' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Scrollable Course Selection List */}
-              <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    اختر المادة لإضافة الفيديوهات
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    قائمة قابلة للتمرير لجميع المواد المتاحة
-                  </p>
-                </div>
-                <div
-                  data-testid="admin-scrollable-course-list"
-                  className="max-h-72 overflow-y-auto space-y-1.5 pl-1 border-t border-slate-100 dark:border-slate-800 pt-2"
-                >
-                  {courses.map((course) => {
-                    const active = selectedVideoCourseId === course.id;
-                    return (
-                      <button
-                        key={course.id}
-                        type="button"
-                        onClick={() => setSelectedVideoCourseId(course.id)}
-                        className={`w-full text-right p-3 rounded-xl border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-blue-50 dark:bg-sky-950/60 border-blue-300 dark:border-sky-700 text-blue-900 dark:text-sky-100'
-                            : 'bg-slate-50/50 dark:bg-slate-950/40 border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-800 dark:text-slate-200'
-                        }`}
-                      >
-                        <div className="font-bold text-xs sm:text-sm truncate">{course.title}</div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {course.majorName} · {getDegreeLabel(course.degreeLevel)}
-                        </div>
-                      </button>
-                    );
-                  })}
+        {/* SECTION 3: Video Manager (Scrollable Course Picker -> 30 Videos per Course) */}
+        {section === 'videos' && (
+          <div className="pb-12 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Scrollable Course Selector */}
+            <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <div className="p-4 border-b border-slate-200 dark:border-slate-800">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-2">
+                  اختر اسم المادة (قائمة قابلة للتمرير)
+                </h2>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute right-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={videoCourseSearch}
+                    onChange={(e) => setVideoCourseSearch(e.target.value)}
+                    placeholder="تصفية المواد..."
+                    className="w-full pr-9 pl-3 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                  />
                 </div>
               </div>
 
-              {/* Add Video Form & Saved Lessons */}
-              <div className="lg:col-span-7 space-y-5">
-                <form
-                  onSubmit={handleSaveLesson}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
-                >
-                  <div className="space-y-1">
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                      إضافة / تحديث فيديو شرح (حتى 30 درساً)
-                    </h2>
-                    <p className="text-xs text-blue-700 dark:text-sky-400 font-semibold">
-                      المادة المختارة: {activeVideoCourse ? activeVideoCourse.title : 'لم يتم الاختيار'}
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                    <div className="sm:col-span-5">
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        رقم الدرس (1 - 30)
-                      </label>
-                      <select
-                        value={lessonNumber}
-                        onChange={(e) => setLessonNumber(Number(e.target.value))}
-                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white font-mono-tabular"
+              <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredVideoCourses.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                    لا توجد مواد متاحة.
+                  </p>
+                ) : (
+                  filteredVideoCourses.map((c) => {
+                    const selected = selectedVideoCourseId === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setSelectedVideoCourseId(c.id)}
+                        className={`w-full text-right px-4 py-3.5 transition-colors flex items-center justify-between gap-2 ${
+                          selected
+                            ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-100'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200'
+                        }`}
                       >
-                        {Array.from({ length: 30 }, (_, idx) => idx + 1).map((num) => (
-                          <option key={num} value={num}>
-                            الدرس {num} {num === 1 ? '(مجاني)' : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="sm:col-span-7">
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        عنوان الفيديو
-                      </label>
-                      <input
-                        type="text"
-                        value={lessonTitle}
-                        onChange={(e) => setLessonTitle(e.target.value)}
-                        placeholder="مثال: الدرس الأول - مقدمة في المتغيرات"
-                        maxLength={200}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                      />
-                    </div>
-                  </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold truncate">{c.title}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {c.majorName} · {formatDegreeLabel(c.degreeType)}
+                          </p>
+                        </div>
+                        <span className="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
+                          {c.videoCount}/30
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="sm:col-span-2">
+            {/* Video Add + List */}
+            <div className="lg:col-span-8 space-y-6">
+              {!selectedVideoCourseId ? (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center">
+                  <BookOpen className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    اختر اسم المادة من القائمة الجانبية لإضافة وإدارة فيديوهات الشرح (حتى 30 فيديو)
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <form
+                    onSubmit={handleAddVideo}
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-4">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                        إضافة فيديو شرح —{' '}
+                        {courses.find((c) => c.id === selectedVideoCourseId)?.title}
+                      </h3>
+                      <span className="text-xs font-semibold text-blue-700 dark:text-blue-400 tabular-nums">
+                        {courseVideos.length} / 30 فيديو
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          عنوان الدرس
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={160}
+                          value={videoTitle}
+                          onChange={(e) => setVideoTitle(e.target.value)}
+                          placeholder="مثال: الدرس الأول - مقدمة في المؤشرات"
+                          className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          المدة
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={40}
+                          value={videoDuration}
+                          onChange={(e) => setVideoDuration(e.target.value)}
+                          placeholder="25:00"
+                          className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl tabular-nums placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        رابط الفيديو (YouTube / Vimeo / MP4)
+                        رابط الفيديو (YouTube أو Vimeo أو Google Drive أو MP4)
                       </label>
                       <input
                         type="url"
+                        required
                         dir="ltr"
-                        value={lessonVideoUrl}
-                        onChange={(e) => setLessonVideoUrl(e.target.value)}
-                        placeholder="https://..."
                         maxLength={1000}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white text-left"
+                        value={videoUrl}
+                        onChange={(e) => setVideoUrl(e.target.value)}
+                        placeholder="https://www.youtube.com/watch?v=..."
+                        className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-left placeholder:text-slate-400 dark:placeholder:text-slate-500"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        مدة الفيديو
-                      </label>
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={lessonDuration}
-                        onChange={(e) => setLessonDuration(e.target.value)}
-                        placeholder="22:30"
-                        maxLength={30}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white text-left font-mono-tabular"
-                      />
-                    </div>
-                  </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      ملاحظات الدرس (اختياري)
-                    </label>
-                    <input
-                      type="text"
-                      value={lessonNotes}
-                      onChange={(e) => setLessonNotes(e.target.value)}
-                      placeholder="ملخص سريع لمحتوى المحاضرة..."
-                      maxLength={1000}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
+                    <button
+                      type="submit"
+                      disabled={busy || courseVideos.length >= ACADEMY_LIMITS.MAX_VIDEOS_PER_COURSE}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 dark:bg-blue-600 text-white text-sm font-semibold hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors disabled:opacity-50"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>إضافة الفيديو لقائمة المادة</span>
+                    </button>
+                  </form>
 
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-sm font-semibold cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>حفظ الفيديو في المادة</span>
-                  </button>
-                </form>
-
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    الدروس المرفوعة للمادة ({courseLessons.length} / 30)
-                  </h3>
-                  <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                    {courseLessons.length === 0 ? (
-                      <p className="text-xs text-slate-500 py-4">لا توجد فيديوهات محفوظة بعد في قاعدة البيانات لهذه المادة.</p>
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-4">
+                      فيديوهات المادة الحالية ({courseVideos.length} / 30)
+                    </h3>
+                    {loadingVideos ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        جاري تحميل الدروس...
+                      </p>
+                    ) : courseVideos.length === 0 ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        لم تُضف فيديوهات لهذه المادة بعد.
+                      </p>
                     ) : (
-                      courseLessons.map((les) => (
-                        <div key={les.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                          <div className="min-w-0">
-                            <span className="font-mono-tabular font-bold text-blue-700 dark:text-sky-400 ml-2">
-                              #{les.lessonNumber}
-                            </span>
-                            <span className="font-semibold text-slate-900 dark:text-white">
-                              {les.title}
-                            </span>
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {courseVideos.map((vid) => (
+                          <div
+                            key={vid.id}
+                            className="py-3 flex items-center justify-between gap-4"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center justify-center tabular-nums shrink-0">
+                                {vid.orderIndex}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                  {vid.title}
+                                </p>
+                                <p
+                                  dir="ltr"
+                                  className="text-xs text-slate-500 dark:text-slate-400 truncate text-right"
+                                >
+                                  {vid.durationLabel} · {vid.url}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteVideo(vid.id)}
+                              className="p-2 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors shrink-0"
+                              title="حذف الفيديو"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
-                          <span className="font-mono-tabular text-slate-500 shrink-0">{les.duration}</span>
-                        </div>
-                      ))
+                        ))}
+                      </div>
                     )}
                   </div>
-                </div>
-              </div>
+                </>
+              )}
             </div>
-          )}
+          </div>
+        )}
 
-          {/* TAB 5: Question Bank */}
-          {activeTab === 'questions' && (
-            <div className="space-y-6">
-              <form
-                onSubmit={handleAddQuestionFile}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
-              >
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                  إضافة ملف لمكتبة الأسئلة
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      المادة التابعة للملف
-                    </label>
-                    <select
-                      value={qCourseId}
-                      onChange={(e) => setQCourseId(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                    >
-                      {courses.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.title} ({c.majorName})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      عنوان الملف (يظهر للطالب)
-                    </label>
-                    <input
-                      type="text"
-                      value={qTitle}
-                      onChange={(e) => setQTitle(e.target.value)}
-                      placeholder="مثال: أسئلة سنوات سابقة منتصف الفصل"
-                      maxLength={200}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      اسم الملف
-                    </label>
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={qFileName}
-                      onChange={(e) => setQFileName(e.target.value)}
-                      placeholder="CPP_Midterm_2026.pdf"
-                      maxLength={200}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white text-left"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      رابط تحميل الملف
-                    </label>
-                    <input
-                      type="url"
-                      dir="ltr"
-                      value={qFileUrl}
-                      onChange={(e) => setQFileUrl(e.target.value)}
-                      placeholder="https://..."
-                      maxLength={1000}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white text-left"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-sm font-semibold cursor-pointer"
+        {/* SECTION 4: Question Library */}
+        {section === 'questions' && (
+          <div className="pb-12 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <form
+              onSubmit={handleAddQuestionItem}
+              className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
+            >
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                إضافة ملف إلى مكتبة الأسئلة
+              </h2>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  اسم المادة
+                </label>
+                <select
+                  required
+                  value={qCourseId}
+                  onChange={(e) => setQCourseId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>إضافة لمكتبة الأسئلة</span>
-                </button>
-              </form>
+                  <option value="">-- اختر المادة --</option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title} ({c.majorName})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  ملفات الأسئلة المنشورة ({questionFiles.length})
-                </h3>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  عنوان الملف
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={160}
+                  value={qFileTitle}
+                  onChange={(e) => setQFileTitle(e.target.value)}
+                  placeholder="مثال: أسئلة سنوات سابقة مع الحلول - ميد"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  اسم الملف
+                </label>
+                <input
+                  type="text"
+                  required
+                  dir="ltr"
+                  maxLength={180}
+                  value={qFileName}
+                  onChange={(e) => setQFileName(e.target.value)}
+                  placeholder="CS101_Midterm_Questions.pdf"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-left placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  رابط الملف (Google Drive أو رابط مباشر https://)
+                </label>
+                <input
+                  type="url"
+                  required
+                  dir="ltr"
+                  maxLength={1000}
+                  value={qFileUrl}
+                  onChange={(e) => setQFileUrl(e.target.value)}
+                  placeholder="https://drive.google.com/file/d/..."
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-left placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-700 dark:bg-blue-600 text-white text-sm font-semibold hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>إضافة للمكتبة</span>
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-4">
+                الملفات المضافة ({questionItems.length})
+              </h3>
+              {questionItems.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  لا توجد ملفات في مكتبة الأسئلة بعد.
+                </p>
+              ) : (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {questionFiles.map((qf) => (
-                    <div key={qf.id} className="py-3 flex items-center justify-between gap-4">
-                      <div>
-                        <div className="font-bold text-sm text-slate-900 dark:text-white">
-                          {qf.title}
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
-                          {qf.courseTitle} · <span dir="ltr">{qf.fileName}</span>
+                  {questionItems.map((item) => (
+                    <div key={item.id} className="py-3.5 flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {item.fileTitle}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          <span>{item.courseTitle}</span>
+                          <span aria-hidden="true">·</span>
+                          <span dir="ltr" className="font-mono-nums">
+                            {item.fileName}
+                          </span>
                         </div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => deleteQuestionFile(qf.id)}
-                        aria-label={`حذف ملف ${qf.title}`}
-                        className="p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                        onClick={() => void handleDeleteQuestionItem(item.id)}
+                        className="p-2 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors shrink-0"
+                        title="حذف الملف"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   ))}
                 </div>
-              </div>
+              )}
             </div>
-          )}
+          </div>
+        )}
 
-          {/* TAB 6: Inquiry & Payment Settings */}
-          {activeTab === 'inquiry' && (
+        {/* SECTION 5: Inquiry & Subscription Contact Settings */}
+        {section === 'inquiry' && (
+          <div className="pb-12 max-w-2xl">
             <form
-              onSubmit={handleSaveInquiry}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
+              onSubmit={handleSaveInquirySettings}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4"
             >
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                تخصيص محتوى زر "للاستفسار والاشتراك"
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                كل ما تضيفه هنا يظهر للطلبة عند الضغط على زر "للاستفسار والاشتراك" في الموقع.
-              </p>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                  محتوى زر &quot;للاستفسار والاشتراك&quot;
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  هذه البيانات تظهر مباشرة للطلاب عند الضغط على زر الاستفسار والاشتراك.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  العنوان
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={150}
+                  value={inqTitle}
+                  onChange={(e) => setInqTitle(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  التعليمات والتفاصيل للطلاب
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  maxLength={2000}
+                  value={inqInstructions}
+                  onChange={(e) => setInqInstructions(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl"
+                />
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    العنوان الرئيسي
-                  </label>
-                  <input
-                    type="text"
-                    value={inqForm.title}
-                    onChange={(e) => setInqForm((p) => ({ ...p, title: e.target.value }))}
-                    maxLength={160}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    الوصف التوضيحي
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={inqForm.description}
-                    onChange={(e) => setInqForm((p) => ({ ...p, description: e.target.value }))}
-                    maxLength={1000}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
-                  />
-                </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    رقم الواتساب
+                    رقم الواتساب (مع رمز الدولة)
                   </label>
                   <input
                     type="text"
                     dir="ltr"
-                    value={inqForm.whatsapp || ''}
-                    onChange={(e) => setInqForm((p) => ({ ...p, whatsapp: e.target.value }))}
-                    maxLength={100}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white text-left"
+                    maxLength={40}
+                    value={inqWhatsapp}
+                    onChange={(e) => setInqWhatsapp(e.target.value)}
+                    placeholder="+962790000000"
+                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-left placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    حساب تيليجرام
+                    رقم الهاتف للاتصال
                   </label>
                   <input
                     type="text"
                     dir="ltr"
-                    value={inqForm.telegram || ''}
-                    onChange={(e) => setInqForm((p) => ({ ...p, telegram: e.target.value }))}
-                    maxLength={100}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white text-left"
+                    maxLength={40}
+                    value={inqPhone}
+                    onChange={(e) => setInqPhone(e.target.value)}
+                    placeholder="+962790000000"
+                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-left placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  وسائل الدفع المتاحة
+                </label>
+                <textarea
+                  rows={2}
+                  maxLength={1000}
+                  value={inqPayments}
+                  onChange={(e) => setInqPayments(e.target.value)}
+                  placeholder="مثال: تحويل CliQ الاسم المستعار (...) / زين كاش / تحويل بنكي"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    رقم الهاتف
+                    ساعات العمل والرد
                   </label>
                   <input
                     type="text"
-                    dir="ltr"
-                    value={inqForm.phone || ''}
-                    onChange={(e) => setInqForm((p) => ({ ...p, phone: e.target.value }))}
-                    maxLength={60}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white text-left"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    ساعات الرد والتواصل
-                  </label>
-                  <input
-                    type="text"
-                    value={inqForm.workingHours || ''}
-                    onChange={(e) => setInqForm((p) => ({ ...p, workingHours: e.target.value }))}
                     maxLength={200}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    value={inqHours}
+                    onChange={(e) => setInqHours(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    تعليمات الدفع وطريقة الاشتراك
+                    رابط تواصل إضافي (تيليجرام/انستغرام)
                   </label>
-                  <textarea
-                    rows={4}
-                    value={inqForm.paymentInstructions}
-                    onChange={(e) => setInqForm((p) => ({ ...p, paymentInstructions: e.target.value }))}
-                    maxLength={1500}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                  <input
+                    type="url"
+                    dir="ltr"
+                    maxLength={500}
+                    value={inqLink}
+                    onChange={(e) => setInqLink(e.target.value)}
+                    placeholder="https://t.me/..."
+                    className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-left placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
                 </div>
               </div>
 
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 text-white text-sm font-semibold cursor-pointer"
+                disabled={busy}
+                className="px-6 py-2.5 rounded-xl bg-blue-700 dark:bg-blue-600 text-white text-sm font-semibold hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors"
               >
-                <Check className="w-4 h-4" />
-                <span>حفظ بيانات الاستفسار والاشتراك</span>
+                حفظ إعدادات الاستفسار والاشتراك
               </button>
             </form>
-          )}
-        </main>
+          </div>
+        )}
+
+        {/* SECTION 6: Users & Admins (10,000+ Accounts Capacity) */}
+        {section === 'users' && (
+          <div className="pb-12 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <Database className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                    <span>قاعدة بيانات حسابات الطلاب</span>
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    مبنية على بنية Firestore السحابية القابلة للتوسع لأكثر من 10,000 حساب طالب.
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute right-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="بحث بالاسم أو البريد..."
+                    className="w-full pr-9 pl-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-lg placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                      <th className="py-2.5 font-semibold">الاسم</th>
+                      <th className="py-2.5 font-semibold">البريد الإلكتروني</th>
+                      <th className="py-2.5 font-semibold">مزود الدخول</th>
+                      <th className="py-2.5 font-semibold">معرف الحساب (UID)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {filteredUsers.map((u) => (
+                      <tr key={u.uid}>
+                        <td className="py-3 font-medium text-slate-900 dark:text-slate-100">
+                          {u.displayName}
+                        </td>
+                        <td className="py-3 text-slate-600 dark:text-slate-400" dir="ltr">
+                          {u.email}
+                        </td>
+                        <td className="py-3 text-slate-600 dark:text-slate-400">{u.provider}</td>
+                        <td
+                          className="py-3 font-mono-nums text-slate-400 dark:text-slate-500"
+                          dir="ltr"
+                        >
+                          {u.uid.slice(0, 12)}...
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {filteredUsers.length === 0 && (
+                  <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                    لا توجد حسابات مطابقة.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleAddAdmin}
+              className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
+            >
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                إضافة مشرف إضافي (Admin)
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                يمكنك منح صلاحية الإدارة الكاملة لحساب آخر باستخدام معرف الحساب (UID) الخاص به.
+              </p>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  معرف الحساب (UID)
+                </label>
+                <input
+                  type="text"
+                  required
+                  dir="ltr"
+                  value={newAdminUid}
+                  onChange={(e) => setNewAdminUid(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-left font-mono-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  البريد الإلكتروني
+                </label>
+                <input
+                  type="email"
+                  required
+                  dir="ltr"
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl text-left"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-blue-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-blue-500 transition-colors"
+              >
+                منح صلاحية الأدمن
+              </button>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,24 +1,29 @@
-# Sa'i Academy Security Specification (Phase 0 TDD)
+# Security Specification — سعي أكاديمي (Sa'i Academy)
 
 ## 1. Data Invariants
-1. A user profile in `/users/{userId}` can only be created with `role == 'student'` and `uid == request.auth.uid`; users cannot self-promote to `admin`.
-2. Users cannot read or list another student's profile, email, phone, or subscription requests (PII isolation).
-3. Lesson videos `lessonNumber > 1` in `/courses/{courseId}/lessons/{lessonId}` cannot be read unless `isAdmin()` or the student has an approved, non-expired `/subscriptions/{uid}_{courseId}` document (`expiresAt > request.time`).
-4. A student can only create `/subscriptionRequests/{requestId}` with `studentId == request.auth.uid`, `status == 'pending'`, and `exists(/databases/$(database)/documents/courses/$(courseId))`.
-5. Only an authenticated verified Admin (`aboodfakhri2004@gmail.com` with `email_verified == true` or `/admins/{uid}`) can write majors, courses, lessons, questionFiles, appSettings, or approve/reject subscription requests and grant `/subscriptions/{subId}`.
-6. All timestamps (`createdAt`, `updatedAt`, `approvedAt`) are validated against `request.time`.
-7. All strings, IDs, and arrays are strictly bounded by type, regex (`^[a-zA-Z0-9_\-]+$`), and `.size()`.
+1. A student can NEVER create or modify a `users/{userId}` document for another UID, nor inject RBAC fields (`role`, `isAdmin`) into their profile.
+2. A student can NEVER read another student's PII (`users/{otherUid}` or `subscriptions/{otherSubId}`).
+3. Unverified accounts (`email_verified == false`) cannot execute write mutations or bypass admin identity checks.
+4. Only verified Admins (`email == 'aboodfakhri2004@gmail.com'` with `email_verified == true`, or listed in `admins/{uid}`) can create/update/delete `majors`, `courses`, `courseContent`, `questionItems`, `settings`, or approve/reject `subscriptions`.
+5. A student creating a `subscriptions/{uid}_{courseId}` document MUST set `status: 'pending'`, `grantedDurationDays: 0`, `approvedAt: null`, `expiresAt: null`, `studentUid == request.auth.uid`, and reference an existing `courses/{courseId}` document.
+6. Only a student with an `approved` subscription whose `expiresAt > request.time` (or an Admin) can `get` `courseContent/{courseId}` containing the up-to-30 video URLs. `list` on `courseContent` is forbidden to students.
+7. Every document ID must match `^[a-zA-Z0-9_\-]+$` (`<= 128` chars), every string has strict `.size()` bounds, and timestamps (`createdAt`, `updatedAt`) must equal `request.time`.
+8. Only a verified student with an `approved` subscription (`subscriptions/{uid}_{courseId}` where `status == 'approved'`) may create or update a single review (`courseReviews/{uid}_{courseId}`) with an integer `rating` in `[1..5]` and `comment.size() <= 300`, without storing email/phone PII.
+9. A student's lesson progress (`courseProgress/{uid}_{courseId}`) is strictly isolated to the owning student (`studentUid == request.auth.uid`) or Admin, bounded to `<= 30` lesson IDs, and requires an `approved` subscription.
 
-## 2. Dirty Dozen Attack Payloads (Expected: PERMISSION_DENIED)
-1. **Self-Admin Escalation**: Student creates `/users/stu1` with `role: "admin"`.
-2. **Ghost Field Injection**: Student creates `/users/stu1` with extra field `isPremium: true`.
-3. **PII Cross-Read**: Student A reads `/users/stu2` or lists `/users`.
-4. **Unauthenticated Spoof**: Unauthenticated client creates `/subscriptionRequests/req1`.
-5. **Self-Approval State Shortcut**: Student creates `/subscriptionRequests/req2` with `status: "approved"`.
-6. **Impersonated Request**: Student A creates `/subscriptionRequests/req3` with `studentId: "stu2"`.
-7. **Direct Subscription Forgery**: Student creates `/subscriptions/stu1_course1` with `status: "approved"`.
-8. **Paid Video Scraping**: Unsubscribed student reads `/courses/c1/lessons/lesson_2`.
-9. **Orphaned Request**: Student submits `/subscriptionRequests/req4` for non-existent `courseId: "fake_999"`.
-10. **ID Poisoning**: Client writes to `/courses/${"a".repeat(200)}` or invalid characters `../admin`.
-11. **Timestamp Forgery**: Student submits `createdAt` set to year 2099 instead of `request.time`.
-12. **Unverified Admin Email Spoof**: User with `email: "aboodfakhri2004@gmail.com"` and `email_verified: false` tries to create a course.
+## 2. The "Dirty Dozen" Adversarial Payloads (Expected: PERMISSION_DENIED)
+1. **Self-Admin Escalation**: Student writes `{ uid: auth.uid, displayName: 'x', email: 'a@b.com', provider: 'google.com', isAdmin: true, createdAt: NOW, updatedAt: NOW }` to `/users/{uid}` -> Denied by `hasOnly` key whitelist.
+2. **Admin Registry Poisoning**: Student writes `{ uid: auth.uid, email: 'a@b.com', addedBy: auth.uid, createdAt: NOW }` to `/admins/{uid}` -> Denied by `isAdmin()`.
+3. **Unverified Email Admin Spoof**: Attacker signs in with `email: 'aboodfakhri2004@gmail.com'` and `email_verified: false` -> Denied by `isVerifiedUser()`.
+4. **Subscription Self-Approval**: Student creates `/subscriptions/{uid}_{courseId}` with `status: 'approved'`, `grantedDurationDays: 120`, `expiresAt: FUTURE` -> Denied by `incoming().status == 'pending' && incoming().grantedDurationDays == 0`.
+5. **Orphaned Subscription**: Student creates `/subscriptions/{uid}_fakeCourse` referencing a non-existent `courseId` -> Denied by `exists(/databases/$(database)/documents/courses/$(incoming().courseId))`.
+6. **Cross-Student PII Read**: Student A queries `subscriptions` without `where('studentUid', '==', uid)` or gets Student B's `/users/{uidB}` -> Denied by `resource.data.studentUid == request.auth.uid` and `isOwner(userId)`.
+7. **Unsubscribed Video Piracy (`get`)**: Student without approved subscription calls `get` on `/courseContent/{courseId}` -> Denied by `hasActiveSubscription(courseId)`.
+8. **Course Content Scraping (`list`)**: Student calls `list` on `/courseContent` -> Denied (`allow list: if isAdmin()`).
+9. **ID Poisoning**: Attacker targets `/courses/` with a 500-char ID or invalid characters `bad/id$!` -> Denied by `isValidId(courseId)`.
+10. **Shadow / Ghost Field Injection**: Student updates their profile adding `verifiedBadge: true` -> Denied by `affectedKeys().hasOnly(...)`.
+11. **Video Array Overflow (>30)**: Admin or rogue client attempts to write 31+ videos into `courseContent/{courseId}` -> Denied by `data.videos.size() <= 30`.
+12. **Client Timestamp Tampering**: Student sets `createdAt` to 2020-01-01 instead of `request.time` -> Denied by `incoming().createdAt == request.time`.
+13. **Unsubscribed Course Review**: Student without an `approved` subscription attempts to write `/courseReviews/{uid}_{courseId}` -> Denied by `hasApprovedSubscription(incoming().courseId)`.
+14. **Out-of-Range Rating / Oversized Comment**: Subscribed student writes `rating: 6` or `rating: 0` or `comment` > 300 chars -> Denied by `isValidCourseReview(incoming())`.
+15. **Course Progress Overflow / Cross-Student Read**: Student reads another student's `/courseProgress/{otherUid}_{courseId}` or writes > 30 lesson IDs -> Denied by `studentUid == request.auth.uid` and `completedLessonIds.size() <= 30`.

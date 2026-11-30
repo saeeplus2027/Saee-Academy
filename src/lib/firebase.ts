@@ -1,22 +1,18 @@
 import { initializeApp } from 'firebase/app';
-import {
-  createUserWithEmailAndPassword,
-  getAuth,
-  GoogleAuthProvider,
-  OAuthProvider,
-  sendEmailVerification,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  updateProfile,
-  type UserCredential,
-} from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, OAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const appleProvider = new OAuthProvider('apple.com');
+appleProvider.addScope('email');
+appleProvider.addScope('name');
 
 export enum OperationType {
   CREATE = 'create',
@@ -70,7 +66,7 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection(): Promise<void> {
+async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -81,41 +77,3 @@ async function testConnection(): Promise<void> {
 }
 
 void testConnection();
-
-export async function signInWithGoogle(): Promise<UserCredential> {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  return signInWithPopup(auth, provider);
-}
-
-export async function signInWithApple(): Promise<UserCredential> {
-  const provider = new OAuthProvider('apple.com');
-  provider.addScope('email');
-  provider.addScope('name');
-  return signInWithPopup(auth, provider);
-}
-
-export async function signInWithEmail(email: string, password: string): Promise<UserCredential> {
-  return signInWithEmailAndPassword(auth, email.trim(), password);
-}
-
-export async function registerWithEmail(
-  displayName: string,
-  email: string,
-  password: string,
-): Promise<UserCredential> {
-  const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-  if (credential.user) {
-    await updateProfile(credential.user, { displayName: displayName.trim() });
-    try {
-      await sendEmailVerification(credential.user);
-    } catch {
-      // Verification email delivery may fail in restricted environments; handled in UI
-    }
-  }
-  return credential;
-}
-
-export async function signOutUser(): Promise<void> {
-  await signOut(auth);
-}
