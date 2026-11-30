@@ -1,19 +1,11 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, OAuthProvider } from 'firebase/auth';
-import { getFunctions } from 'firebase/functions';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-// The admin portal uses a separate Firebase app/auth persistence so student login
-// state is never read, replaced, or signed out by the admin portal.
-const isAdminPortal = typeof window !== 'undefined' && (window.location.pathname.replace(/\/$/, '') === '/admin' || new URLSearchParams(window.location.search).get('admin') === '1');
-const adminApp = initializeApp(firebaseConfig, 'saee-academy-admin');
-const activeApp = isAdminPortal ? adminApp : app;
-export const db = getFirestore(activeApp, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(activeApp);
-// Firebase callable functions are used for the password-only admin portal.
-export const functions = getFunctions(activeApp, 'us-central1');
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
