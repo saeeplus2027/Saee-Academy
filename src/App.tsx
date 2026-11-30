@@ -427,315 +427,51 @@ export default function App() {
         {/* HOME LANDING VIEW (Browseable before login; clicking any protected item prompts Auth Gate) */}
         {activeTab === 'home' && (
           <div>
-            {/* 2-Column Hero Split */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-center">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-400 mb-3">
-                    <span>منصة سعي أكاديمي</span>
-                    <span aria-hidden="true">·</span>
-                    <span>دبلوم وبكالوريوس</span>
-                  </div>
-
-                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-slate-900 dark:text-slate-100 leading-tight mb-4 text-balance">
-                    شروحات المواد الجامعية بأسلوب منظم وواضح
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-14">
+              <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-1 lg:grid-cols-2 items-center shadow-sm">
+                <div className="relative z-10 p-7 sm:p-10 lg:p-14">
+                  <span className="inline-flex items-center gap-2 rounded-full bg-blue-50 dark:bg-blue-950/50 px-3 py-1.5 text-xs font-bold text-blue-700 dark:text-blue-300 mb-5">
+                    <GraduationCap className="w-4 h-4" /> منصة سعي أكاديمي · جامعة البلقاء التطبيقية
+                  </span>
+                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-slate-900 dark:text-white leading-tight mb-5">
+                    تعلّم موادك الجامعية<br /><span className="text-blue-700 dark:text-blue-400">بسهولة وتنظيم</span>
                   </h1>
-
-                  <p className="text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl mb-6">
-                    تصفح التخصصات والمواد الجامعية، تعرّف على المحاضر وعدد فيديوهات الشرح وقيمة
-                    الاشتراك، ثم أرسل طلبك وتواصل معنا لتفعيل المادة على حسابك مباشرة.
+                  <p className="text-base text-slate-600 dark:text-slate-300 leading-8 max-w-xl mb-8">
+                    مكان واحد يجمع شروحات المواد الجامعية، المحاضرات المسجلة، والملفات التعليمية؛ لتصل إلى المحتوى الذي تحتاجه بخطوات واضحة.
                   </p>
-
-                  {/* Search Entry (Gated for guests) */}
-                  <form
-                    onSubmit={handleHomeSearchSubmit}
-                    className="flex flex-col sm:flex-row gap-2.5 max-w-xl mb-6"
-                  >
-                    <div className="relative flex-1">
-                      <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute right-3.5 top-3.5" />
-                      <input
-                        type="text"
-                        value={homeSearchInput}
-                        onChange={(e) => setHomeSearchInput(e.target.value)}
-                        placeholder="ابحث عن مادة مثل C++ أو تخصص مثل علم حاسوب..."
-                        className="w-full pr-10 pl-4 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-xl placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      className="px-5 py-2.5 rounded-xl bg-blue-700 dark:bg-blue-600 text-white text-sm font-semibold hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      بحث عن مادة
+                  <div className="flex flex-wrap gap-3">
+                    <button type="button" onClick={() => requireAuth(() => setActiveTab('catalog'), 'سجّل دخولك أو أنشئ حساباً لتصفح التخصصات والمواد المتوفرة.')} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white px-6 py-3 text-sm font-bold transition-colors">
+                      تصفح المواد <ArrowLeft className="w-4 h-4" />
                     </button>
-                  </form>
-
-                  {/* Primary + Secondary CTAs */}
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        requireAuth(
-                          () => setActiveTab('catalog'),
-                          'سجّل دخولك أو أنشئ حساباً لتصفح التخصصات والمواد المتوفرة.',
-                        )
-                      }
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-semibold hover:bg-slate-800 dark:hover:bg-white transition-colors whitespace-nowrap"
-                    >
-                      <span>استعراض التخصصات والمواد</span>
-                      <ArrowLeft className="w-4 h-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsInquiryOpen(true)}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
-                    >
-                      <MessageCircle className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                      <span>للاستفسار والاشتراك</span>
+                    <button type="button" onClick={() => setIsInquiryOpen(true)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-6 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+                      <MessageCircle className="w-4 h-4" /> تواصل معنا
                     </button>
                   </div>
                 </div>
-
-                <div className="lg:col-span-5 min-h-[260px] lg:min-h-full bg-slate-100 dark:bg-slate-800">
-                  <img
-                    src={heroUniversityStudy}
-                    alt="طالب جامعي يدرس عبر منصة سعي أكاديمي"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full lg:h-full object-cover"
-                  />
+                <div className="relative min-h-[250px] sm:min-h-[340px] lg:min-h-[500px] bg-slate-100 dark:bg-slate-800">
+                  <img src={heroUniversityStudy} alt="طالب جامعي يدرس" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/20 to-transparent" />
                 </div>
-              </div>
-
-              {/* 4-Column KPI / Highlights Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
-                <button
-                  type="button"
-                  onClick={() =>
-                    requireAuth(
-                      () => setActiveTab('catalog'),
-                      'سجّل دخولك لمعرفة تفاصيل الاشتراك لكل مادة.',
-                    )
-                  }
-                  className="text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      مدة الاشتراك الحالية
-                    </span>
-                    <Calendar className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                  </div>
-                  <p className="text-xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
-                    {season.label}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    شهر {season.currentMonthName} · فصل دراسي
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    requireAuth(() => {
-                      setDegreeFilter('bachelor');
-                      setSelectedMajorId(null);
-                      setActiveTab('catalog');
-                    }, 'سجّل دخولك للوصول إلى تخصصات البكالوريوس.')
-                  }
-                  className="text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      تصنيف التخصصات
-                    </span>
-                    <GraduationCap className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                  </div>
-                  <p className="text-xl font-extrabold text-slate-900 dark:text-slate-100">
-                    دبلوم وبكالوريوس
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    اختر تخصصك لعرض المواد المتاحة
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    requireAuth(
-                      () => setActiveTab('catalog'),
-                      'سجّل دخولك لمشاهدة تفاصيل الشروحات.',
-                    )
-                  }
-                  className="text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      محتوى كل مادة
-                    </span>
-                    <Video className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                  </div>
-                  <p className="text-xl font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
-                    حتى 30 فيديو شرح
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    شروحات مسجلة ومرتبة حسب الخطة
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    requireAuth(
-                      () => setActiveTab('questions'),
-                      'سجّل دخولك للوصول إلى مكتبة الأسئلة.',
-                    )
-                  }
-                  className="text-right bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      مكتبة الأسئلة
-                    </span>
-                    <FileText className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                  </div>
-                  <p className="text-xl font-extrabold text-slate-900 dark:text-slate-100">
-                    ملفات وأسئلة سنوات
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    اسم الملف وعنوانه لكل مادة
-                  </p>
-                </button>
               </div>
             </section>
 
-            {/* Degree Categories & How Subscription Works */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12 space-y-8">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
-                  <div>
-                    <p className="text-xs font-semibold text-blue-700 dark:text-blue-400 mb-2">
-                      الدرجة الجامعية
-                    </p>
-                    <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">
-                      تخصصات البكالوريوس
-                    </h2>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
-                      اختر تخصصك مثل علم الحاسوب أو نظم المعلومات للوصول إلى جميع المواد الجامعية
-                      المشروحة تحت كل تخصص.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      requireAuth(() => {
-                        setDegreeFilter('bachelor');
-                        setSelectedMajorId(null);
-                        setActiveTab('catalog');
-                      }, 'سجّل دخولك لتصفح تخصصات البكالوريوس والمواد المتوفرة.')
-                    }
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-blue-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-blue-500 transition-colors self-start"
-                  >
-                    <span>تصفح تخصصات البكالوريوس</span>
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
-                  <div>
-                    <p className="text-xs font-semibold text-teal-700 dark:text-teal-400 mb-2">
-                      الدرجة التقنية
-                    </p>
-                    <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">
-                      تخصصات الدبلوم
-                    </h2>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
-                      شروحات مركزة ومباشرة لمواد الدبلوم التقني والمهني مع ملخصات ومكتبة أسئلة
-                      مخصصة لكل مادة.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      requireAuth(() => {
-                        setDegreeFilter('diploma');
-                        setSelectedMajorId(null);
-                        setActiveTab('catalog');
-                      }, 'سجّل دخولك لتصفح تخصصات الدبلوم والمواد المتوفرة.')
-                    }
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-blue-600 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-blue-500 transition-colors self-start"
-                  >
-                    <span>تصفح تخصصات الدبلوم</span>
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                </div>
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
+              <div className="text-center mb-7">
+                <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">ابدأ رحلتك التعليمية</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">تصفح المواد، اطلب الاشتراك، وتابع تعلمك من حسابك.</p>
               </div>
-
-              {/* How Subscription Works + Seasonal Policy */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5 mb-6">
-                  <div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
-                      كيف يتم الاشتراك والحصول على الشرح؟
-                    </h2>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-                      عملية اشتراك واضحة وآمنة بالتواصل المباشر بدون بوابات دفع معقدة.
-                    </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {[
+                  { n: '01', title: 'أنشئ حسابك', desc: 'سجّل الدخول لتتمكن من استخدام خدمات المنصة ومتابعة طلباتك.' },
+                  { n: '02', title: 'اختر تخصصك ومادتك', desc: 'استعرض المواد المتاحة وتعرّف على تفاصيل الشرح والمحاضر.' },
+                  { n: '03', title: 'ابدأ التعلّم', desc: 'أرسل طلب الاشتراك وبعد التفعيل تابع الفيديوهات والمواد التعليمية.' },
+                ].map((item) => (
+                  <div key={item.n} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
+                    <span className="inline-flex w-9 h-9 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-extrabold mb-4">{item.n}</span>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">{item.title}</h3>
+                    <p className="text-sm leading-7 text-slate-600 dark:text-slate-400">{item.desc}</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsInquiryOpen(true)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors self-start"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>بيانات الدفع والتواصل</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <div>
-                    <p className="text-xs font-bold text-blue-700 dark:text-blue-400 mb-1 tabular-nums">
-                      01
-                    </p>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-1">
-                      أنشئ حسابك وسجّل دخولك
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      سجّل بضغطة واحدة عبر حساب Google أو iCloud أو البريد الإلكتروني.
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-blue-700 dark:text-blue-400 mb-1 tabular-nums">
-                      02
-                    </p>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-1">
-                      اختر التخصص والمادة
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      تصفح تخصصات الدبلوم أو البكالوريوس وشاهد تفاصيل المادة والمحاضر وعدد الفيديوهات.
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-blue-700 dark:text-blue-400 mb-1 tabular-nums">
-                      03
-                    </p>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-1">
-                      أرسل طلب الاشتراك وتواصل للدفع
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      اضغط &quot;طلب اشتراك&quot; ثم تواصل معنا عبر زر الاستفسار لإتمام الدفع.
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-blue-700 dark:text-blue-400 mb-1 tabular-nums">
-                      04
-                    </p>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-1">
-                      تفعيل فوري للشروحات
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                      مدة الاشتراك {season.label} (من شهر 10 إلى 4: 4 أشهر، ومن شهر 5 إلى 8: شهرين).
-                    </p>
-                  </div>
-                </div>
+                ))}
               </div>
             </section>
           </div>
