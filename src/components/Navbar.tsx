@@ -73,7 +73,7 @@ export function Navbar({ activeTab, onNavigate, onOpenInquiry }: NavbarProps) {
                 : ''
             }`}
           >
-            التخصصات والمواد
+            التخصصات
           </button>
 
           <button
@@ -210,12 +210,12 @@ export function Navbar({ activeTab, onNavigate, onOpenInquiry }: NavbarProps) {
             onClick={() =>
               handleProtectedNav(
                 'catalog',
-                'سجّل دخولك لتصفح التخصصات والمواد الجامعية.',
+                'سجّل دخولك لتصفح التخصصات الجامعية.',
               )
             }
             className="block w-full text-right px-3 py-2.5 rounded-lg text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
           >
-            التخصصات والمواد
+            التخصصات
           </button>
           <button
             type="button"
