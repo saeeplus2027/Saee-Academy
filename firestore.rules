@@ -38,7 +38,10 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerifiedUser() && (
+      // Admin authorization must not depend on email verification status.
+      // The admin dashboard may be accessed by an explicitly allowlisted email
+      // or by a UID present in the admins collection.
+      return isSignedIn() && (
         request.auth.token.email == 'aboodfakhri2004@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
