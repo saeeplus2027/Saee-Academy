@@ -37,12 +37,10 @@ service cloud.firestore {
       return url is string && url.size() >= 8 && url.size() <= 1000 && url.matches('^https?://.*');
     }
 
+    // Admin access is granted only by the trusted Firebase Admin SDK custom claim.
+    // Email addresses and client-writable admins documents are not admin credentials.
     function isAdmin() {
-      return isSignedIn() && (
-        request.auth.token.admin == true ||
-        (isVerifiedUser() && request.auth.token.email == 'aboodfakhri2004@gmail.com') ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isSignedIn() && request.auth.token.admin == true;
     }
 
     function hasActiveSubscription(courseId) {

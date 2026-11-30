@@ -28,8 +28,6 @@ import {
 import type { AuthProviderType, DegreeType, UserProfile } from '../types/academy';
 import { sanitizeText } from '../utils/subscriptionSeason';
 
-const PRIMARY_ADMIN_EMAIL = 'aboodfakhri2004@gmail.com';
-
 interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
@@ -72,18 +70,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let adminFlag = false;
     try {
       const token = await getIdTokenResult(firebaseUser);
-      adminFlag = token.claims.admin === true || (firebaseUser.emailVerified && email === PRIMARY_ADMIN_EMAIL.toLowerCase());
-    } catch { adminFlag = firebaseUser.emailVerified && email === PRIMARY_ADMIN_EMAIL.toLowerCase(); }
-
-    if (firebaseUser.emailVerified && !adminFlag) {
-      try {
-        const adminSnap = await getDoc(doc(db, 'admins', firebaseUser.uid));
-        if (adminSnap.exists()) {
-          adminFlag = true;
-        }
-      } catch {
-        // Not an admin or not readable; keep false
-      }
+      adminFlag = token.claims.admin === true;
+    } catch {
+      adminFlag = false;
     }
     setIsAdmin(adminFlag);
 

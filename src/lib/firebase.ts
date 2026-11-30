@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, OAuthProvider } from 'firebase/auth';
+import { getFunctions } from 'firebase/functions';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -11,6 +12,8 @@ const adminApp = initializeApp(firebaseConfig, 'saee-academy-admin');
 const activeApp = isAdminPortal ? adminApp : app;
 export const db = getFirestore(activeApp, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(activeApp);
+// Firebase callable functions are used for the password-only admin portal.
+export const functions = getFunctions(activeApp, 'us-central1');
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
