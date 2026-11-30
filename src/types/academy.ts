@@ -134,10 +134,22 @@ export interface SubscriptionRequest {
   updatedAt?: Timestamp | null;
 }
 
+export interface QuestionSubject {
+  id: string;
+  title: string;
+  majorName: string;
+  degreeType: DegreeType;
+  createdBy: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
 export interface QuestionItem {
   id: string;
-  courseId: string;
-  courseTitle: string;
+  subjectId: string;
+  subjectTitle: string;
+  courseId?: string;
+  courseTitle?: string;
   majorName: string;
   degreeType: DegreeType;
   fileTitle: string;

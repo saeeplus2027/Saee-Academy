@@ -185,6 +185,8 @@ service cloud.firestore {
         data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 200 &&
         data.studentPhone is string && data.studentPhone.size() <= 40 &&
         isValidId(data.courseId) &&
+        (!('subjectId' in data) || (isValidId(data.subjectId) && data.subjectId == data.courseId)) &&
+        (!('subjectTitle' in data) || (data.subjectTitle is string && data.subjectTitle.size() >= 2 && data.subjectTitle.size() <= 150)) &&
         data.courseTitle is string && data.courseTitle.size() >= 2 && data.courseTitle.size() <= 150 &&
         isValidId(data.majorId) &&
         data.majorName is string && data.majorName.size() >= 2 && data.majorName.size() <= 120 &&
@@ -205,12 +207,12 @@ service cloud.firestore {
 
     function isValidQuestionItem(data) {
       return data.keys().hasAll([
-          'courseId', 'courseTitle', 'majorName', 'degreeType',
+          'courseId', 'courseTitle', 'subjectId', 'subjectTitle', 'majorName', 'degreeType',
           'fileTitle', 'fileName', 'fileUrl', 'isPublished',
           'createdBy', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'courseId', 'courseTitle', 'majorName', 'degreeType',
+          'courseId', 'courseTitle', 'subjectId', 'subjectTitle', 'majorName', 'degreeType',
           'fileTitle', 'fileName', 'fileUrl', 'isPublished',
           'createdBy', 'createdAt', 'updatedAt'
         ]) &&
@@ -463,6 +465,20 @@ service cloud.firestore {
       allow delete: if isValidId(subId) && isAdmin();
     }
 
+    // Independent subjects used only by the question library (not course/video catalog).
+    match /questionSubjects/{subjectId} {
+      allow get, list: if isAdmin() || (isSignedIn());
+      allow create: if isValidId(subjectId) && isAdmin() &&
+        incoming().keys().hasAll(['title', 'majorName', 'degreeType', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'majorName', 'degreeType', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 150 &&
+        incoming().majorName is string && incoming().majorName.size() >= 2 && incoming().majorName.size() <= 120 &&
+        incoming().degreeType in ['diploma', 'bachelor'] && incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
     // 7. Question Bank Items
     match /questionItems/{itemId} {
       allow get: if isValidId(itemId) && (isAdmin() || (isSignedIn() && existing().isPublished == true));
@@ -473,7 +489,7 @@ service cloud.firestore {
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+        exists(/databases/$(database)/documents/questionSubjects/$(incoming().courseId));
       allow update: if isValidId(itemId) &&
         isAdmin() &&
         isValidQuestionItem(incoming()) &&
@@ -481,7 +497,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'courseId', 'courseTitle', 'majorName', 'degreeType',
+          'courseId', 'courseTitle', 'subjectId', 'subjectTitle', 'majorName', 'degreeType',
           'fileTitle', 'fileName', 'fileUrl', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(itemId) && isAdmin();

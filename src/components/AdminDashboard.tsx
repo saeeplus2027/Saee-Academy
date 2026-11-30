@@ -45,6 +45,7 @@ import {
   type InquirySettings,
   type Major,
   type QuestionItem,
+  type QuestionSubject,
   type SubscriptionRequest,
   type UserProfile,
 } from '../types/academy';
@@ -63,6 +64,7 @@ interface AdminDashboardProps {
   majors: Major[];
   courses: Course[];
   questionItems: QuestionItem[];
+  questionSubjects: QuestionSubject[];
   inquirySettings: InquirySettings | null;
   onExitAdmin: () => void;
 }
@@ -71,6 +73,7 @@ export function AdminDashboard({
   majors,
   courses,
   questionItems,
+  questionSubjects,
   inquirySettings,
   onExitAdmin,
 }: AdminDashboardProps) {
@@ -116,6 +119,9 @@ export function AdminDashboard({
 
   // Question library form
   const [qCourseId, setQCourseId] = useState('');
+  const [newQuestionSubjectTitle, setNewQuestionSubjectTitle] = useState('');
+  const [newQuestionSubjectMajor, setNewQuestionSubjectMajor] = useState('عام');
+  const [newQuestionSubjectDegree, setNewQuestionSubjectDegree] = useState<DegreeType>('bachelor');
   const [qFileTitle, setQFileTitle] = useState('');
   const [qFileName, setQFileName] = useState('');
   const [qFileUrl, setQFileUrl] = useState('');
@@ -508,51 +514,47 @@ export function AdminDashboard({
     }
   };
 
+  const handleCreateQuestionSubject = async () => {
+    if (!user) return;
+    const title = sanitizeText(newQuestionSubjectTitle, ACADEMY_LIMITS.MAX_TITLE_LEN);
+    if (title.length < 2) { showError('اكتب اسم مادة صحيحاً.'); return; }
+    setBusy(true);
+    const id = makeSafeDocId('qsubject');
+    try {
+      await setDoc(doc(db, 'questionSubjects', id), {
+        title, majorName: sanitizeText(newQuestionSubjectMajor || 'عام', 120), degreeType: newQuestionSubjectDegree,
+        createdBy: user.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      setQCourseId(id); setNewQuestionSubjectTitle('');
+      showSuccess(`تمت إضافة مادة ${title} إلى مكتبة الأسئلة فقط.`);
+    } catch (err) { handleFirestoreError(err, OperationType.CREATE, `questionSubjects/${id}`); }
+    finally { setBusy(false); }
+  };
+
   const handleAddQuestionItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    const targetCourse = courses.find((c) => c.id === qCourseId);
-    if (!targetCourse) {
-      showError('اختر المادة التي سيتبع لها ملف الأسئلة.');
-      return;
-    }
+    const targetSubject = questionSubjects.find((subject) => subject.id === qCourseId);
+    if (!targetSubject) { showError('اختر مادة من مكتبة الأسئلة أو أنشئ مادة جديدة أولاً.'); return; }
     const cleanUrl = sanitizeSafeUrl(qFileUrl);
-    if (!cleanUrl) {
-      showError('رابط الملف يجب أن يكون رابطاً صحيحاً يبدأ بـ https:// أو http://');
-      return;
-    }
+    if (!cleanUrl) { showError('رابط الملف يجب أن يكون رابطاً صحيحاً يبدأ بـ https:// أو http://'); return; }
     const fileTitle = sanitizeText(qFileTitle, ACADEMY_LIMITS.MAX_FILE_TITLE_LEN);
     const fileName = sanitizeText(qFileName, ACADEMY_LIMITS.MAX_FILE_NAME_LEN);
-    if (fileTitle.length < 2 || fileName.length < 2) {
-      showError('أدخل عنوان الملف واسم الملف.');
-      return;
-    }
-
+    if (fileTitle.length < 2 || fileName.length < 2) { showError('أدخل عنوان الملف واسم الملف.'); return; }
     setBusy(true);
     const id = makeSafeDocId('qitem');
     try {
       await setDoc(doc(db, 'questionItems', id), {
-        courseId: targetCourse.id,
-        courseTitle: targetCourse.title,
-        majorName: targetCourse.majorName,
-        degreeType: targetCourse.degreeType,
-        fileTitle,
-        fileName,
-        fileUrl: cleanUrl,
-        isPublished: true,
-        createdBy: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        subjectId: targetSubject.id, subjectTitle: targetSubject.title,
+        courseId: targetSubject.id, courseTitle: targetSubject.title,
+        majorName: targetSubject.majorName, degreeType: targetSubject.degreeType,
+        fileTitle, fileName, fileUrl: cleanUrl, isPublished: true,
+        createdBy: user.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
       });
-      setQFileTitle('');
-      setQFileName('');
-      setQFileUrl('');
-      showSuccess(`تمت إضافة ملف الأسئلة "${fileTitle}" لمادة ${targetCourse.title}.`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `questionItems/${id}`);
-    } finally {
-      setBusy(false);
-    }
+      setQFileTitle(''); setQFileName(''); setQFileUrl('');
+      showSuccess(`تمت إضافة ملف الأسئلة "${fileTitle}" لمادة ${targetSubject.title}.`);
+    } catch (err) { handleFirestoreError(err, OperationType.CREATE, `questionItems/${id}`); }
+    finally { setBusy(false); }
   };
 
   const handleDeleteQuestionItem = async (itemId: string) => {
@@ -1610,12 +1612,20 @@ export function AdminDashboard({
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
                 >
                   <option value="">-- اختر المادة --</option>
-                  {courses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title} ({c.majorName})
-                    </option>
+                  {questionSubjects.map((subject) => (
+                    <option key={subject.id} value={subject.id}>{subject.title} ({subject.majorName})</option>
                   ))}
                 </select>
+              </div>
+
+              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-2">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">أو إضافة مادة جديدة إلى مكتبة الأسئلة</p>
+                <input value={newQuestionSubjectTitle} onChange={(e) => setNewQuestionSubjectTitle(e.target.value)} placeholder="اسم المادة الجديدة" className="w-full px-3 py-2 text-sm border rounded-lg bg-white dark:bg-slate-800 dark:border-slate-700" />
+                <div className="grid grid-cols-2 gap-2">
+                  <input value={newQuestionSubjectMajor} onChange={(e) => setNewQuestionSubjectMajor(e.target.value)} placeholder="التخصص أو عام" className="min-w-0 px-3 py-2 text-sm border rounded-lg bg-white dark:bg-slate-800 dark:border-slate-700" />
+                  <select value={newQuestionSubjectDegree} onChange={(e) => setNewQuestionSubjectDegree(e.target.value as DegreeType)} className="min-w-0 px-3 py-2 text-sm border rounded-lg bg-white dark:bg-slate-800 dark:border-slate-700"><option value="bachelor">بكالوريوس</option><option value="diploma">دبلوم</option></select>
+                </div>
+                <button type="button" disabled={busy || !newQuestionSubjectTitle.trim()} onClick={() => void handleCreateQuestionSubject()} className="w-full py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold disabled:opacity-50">إنشاء مادة في مكتبة الأسئلة</button>
               </div>
 
               <div>
@@ -1677,7 +1687,7 @@ export function AdminDashboard({
 
             <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-4">
-                الملفات المضافة ({questionItems.length})
+                مواد المكتبة: {questionSubjects.length} · الملفات المضافة: {questionItems.length}
               </h3>
               {questionItems.length === 0 ? (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1692,7 +1702,7 @@ export function AdminDashboard({
                           {item.fileTitle}
                         </p>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          <span>{item.courseTitle}</span>
+                          <span>{item.subjectTitle || item.courseTitle || 'مادة قديمة'}</span>
                           <span aria-hidden="true">·</span>
                           <span dir="ltr" className="font-mono-nums">
                             {item.fileName}

@@ -51,6 +51,7 @@ import type {
   InquirySettings,
   Major,
   QuestionItem,
+  QuestionSubject,
   SubscriptionRequest,
 } from './types/academy';
 import {
@@ -71,6 +72,7 @@ export default function App() {
   const [majors, setMajors] = useState<Major[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [questionItems, setQuestionItems] = useState<QuestionItem[]>([]);
+  const [questionSubjects, setQuestionSubjects] = useState<QuestionSubject[]>([]);
   const [mySubscriptions, setMySubscriptions] = useState<SubscriptionRequest[]>([]);
   const [favorites, setFavorites] = useState<FavoriteCourse[]>([]);
   const [courseReviews, setCourseReviews] = useState<CourseReview[]>([]);
@@ -148,6 +150,8 @@ export default function App() {
           limit(300),
         );
 
+    const questionSubjectsQuery = query(collection(db, 'questionSubjects'), orderBy('createdAt', 'desc'), limit(300));
+
     const subsQuery = query(
       collection(db, 'subscriptions'),
       where('studentUid', '==', user.uid),
@@ -203,6 +207,12 @@ export default function App() {
         );
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'questionItems'),
+    );
+
+    const unsubQuestionSubjects = onSnapshot(
+      questionSubjectsQuery,
+      (snap) => setQuestionSubjects(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<QuestionSubject, 'id'>) }))),
+      (err) => handleFirestoreError(err, OperationType.LIST, 'questionSubjects'),
     );
 
     const unsubSubs = onSnapshot(
@@ -261,6 +271,7 @@ export default function App() {
       unsubMajors();
       unsubCourses();
       unsubQuestions();
+      unsubQuestionSubjects();
       unsubSubs();
       unsubFavs();
       unsubReviews();
@@ -423,6 +434,7 @@ export default function App() {
           majors={majors}
           courses={courses}
           questionItems={questionItems}
+          questionSubjects={questionSubjects}
           inquirySettings={inquirySettings}
           onExitAdmin={() => { window.location.href = './'; }}
         />
@@ -929,7 +941,7 @@ export default function App() {
 
         {/* QUESTION LIBRARY VIEW */}
         {activeTab === 'questions' && (
-          <QuestionLibraryView courses={courses} questionItems={questionItems} />
+          <QuestionLibraryView subjects={questionSubjects} questionItems={questionItems} />
         )}
 
         {/* STUDENT SUBSCRIPTIONS VIEW */}

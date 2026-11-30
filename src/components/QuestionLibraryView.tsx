@@ -1,15 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, ExternalLink, FileText, FolderOpen, Search } from 'lucide-react';
-import type { Course, DegreeType, QuestionItem } from '../types/academy';
+import type { DegreeType, QuestionItem, QuestionSubject } from '../types/academy';
 import libraryExamPrepImage from '../assets/images/library_exam_prep_1796038162223.jpg';
 import { formatDegreeLabel, sanitizeSafeUrl } from '../utils/subscriptionSeason';
 
 interface QuestionLibraryViewProps {
-  courses: Course[];
+  subjects: QuestionSubject[];
   questionItems: QuestionItem[];
 }
 
-export function QuestionLibraryView({ courses, questionItems }: QuestionLibraryViewProps) {
+export function QuestionLibraryView({ subjects, questionItems }: QuestionLibraryViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [degreeFilter, setDegreeFilter] = useState<'all' | DegreeType>('all');
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
@@ -28,13 +28,14 @@ export function QuestionLibraryView({ courses, questionItems }: QuestionLibraryV
     >();
 
     for (const item of questionItems) {
-      const existing = map.get(item.courseId);
+      const subjectId = item.subjectId || item.courseId || item.id;
+      const existing = map.get(subjectId);
       if (existing) {
         existing.files.push(item);
       } else {
-        map.set(item.courseId, {
-          courseId: item.courseId,
-          courseTitle: item.courseTitle,
+        map.set(subjectId, {
+          courseId: subjectId,
+          courseTitle: item.subjectTitle || item.courseTitle || 'مادة غير محددة',
           majorName: item.majorName,
           degreeType: item.degreeType,
           files: [item],
@@ -42,21 +43,12 @@ export function QuestionLibraryView({ courses, questionItems }: QuestionLibraryV
       }
     }
 
-    // Also include courses that may have 0 files yet if user searches, or show courses with files first
-    for (const c of courses) {
-      if (!map.has(c.id)) {
-        map.set(c.id, {
-          courseId: c.id,
-          courseTitle: c.title,
-          majorName: c.majorName,
-          degreeType: c.degreeType,
-          files: [],
-        });
-      }
+    // Only subjects explicitly created in the question library appear here.
+    for (const subject of subjects) {
+      if (!map.has(subject.id)) map.set(subject.id, { courseId: subject.id, courseTitle: subject.title, majorName: subject.majorName, degreeType: subject.degreeType, files: [] });
     }
-
     return Array.from(map.values()).sort((a, b) => b.files.length - a.files.length);
-  }, [courses, questionItems]);
+  }, [subjects, questionItems]);
 
   const filteredGroups = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
