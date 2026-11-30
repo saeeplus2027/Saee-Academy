@@ -248,7 +248,7 @@ export function AdminDashboard({
           currency: 'د.أ',
           videoCount,
           description: courseDesc.trim(),
-          thumbnailUrl: '/src/assets/images/course_cs_programming_1796041918907.jpg',
+          thumbnailUrl: `${import.meta.env.BASE_URL}src/assets/images/course_cs_programming_1796041918907.jpg`,
           lessonSummaries: buildThirtyLessonSummaries(courseTitle.trim()).slice(0, videoCount),
           isPublished: true,
         },
@@ -387,7 +387,7 @@ export function AdminDashboard({
       <header className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
         <div className="flex items-center gap-3">
           <img
-            src="/src/assets/images/sai_academy_logo_1796041918326.jpg"
+            src={`${import.meta.env.BASE_URL}src/assets/images/sai_academy_logo_1796041918326.jpg`}
             alt="شعار سعي أكاديمي"
             referrerPolicy="no-referrer"
             className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700"

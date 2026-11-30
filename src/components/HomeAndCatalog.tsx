@@ -334,7 +334,7 @@ export function HomeAndCatalog({
                     <img
                       src={
                         course.thumbnailUrl ||
-                        '/src/assets/images/course_cs_programming_1796041918907.jpg'
+                        `${import.meta.env.BASE_URL}src/assets/images/course_cs_programming_1796041918907.jpg`
                       }
                       alt={course.title}
                       referrerPolicy="no-referrer"

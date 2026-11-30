@@ -527,7 +527,7 @@ function AcademyAppContent() {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-600 dark:text-slate-400">
           <div className="flex items-center gap-2.5">
             <img
-              src="/src/assets/images/sai_academy_logo_1796041918326.jpg"
+              src={`${import.meta.env.BASE_URL}src/assets/images/sai_academy_logo_1796041918326.jpg`}
               alt="شعار سعي أكاديمي"
               referrerPolicy="no-referrer"
               className="w-7 h-7 rounded-md object-cover border border-slate-200 dark:border-slate-700"

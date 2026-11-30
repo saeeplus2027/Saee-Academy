@@ -61,7 +61,7 @@ export function Header({
           className="flex items-center gap-2 sm:gap-3 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 rounded-lg"
         >
           <img
-            src="/src/assets/images/sai_academy_logo_1796041918326.jpg"
+            src={`${import.meta.env.BASE_URL}src/assets/images/sai_academy_logo_1796041918326.jpg`}
             alt="شعار سعي أكاديمي"
             referrerPolicy="no-referrer"
             className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700 bg-white"
