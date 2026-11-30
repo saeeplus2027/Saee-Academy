@@ -473,7 +473,7 @@ service cloud.firestore {
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+        exists(/databases/$(database)/documents/questionSubjects/$(incoming().courseId));
       allow update: if isValidId(itemId) &&
         isAdmin() &&
         isValidQuestionItem(incoming()) &&
@@ -485,6 +485,22 @@ service cloud.firestore {
           'fileTitle', 'fileName', 'fileUrl', 'isPublished', 'updatedAt'
         ]);
       allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // Independent subject catalog for the question library (not linked to explanation courses).
+    match /questionSubjects/{subjectId} {
+      allow get, list: if isAdmin() || isSignedIn();
+      allow create: if isValidId(subjectId) && isAdmin() &&
+        incoming().keys().hasOnly(['name', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 120 &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(subjectId) && isAdmin() &&
+        incoming().keys().hasOnly(['name', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 120 &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(subjectId) && isAdmin();
     }
 
     // 8. Admin-Managed Inquiry & Contact Settings
