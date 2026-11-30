@@ -18,6 +18,8 @@ function errorMessage(error: unknown) {
   if (code.includes('not-found') || message.includes('NOT_FOUND')) return 'لم يتم نشر Firebase Functions بعد. انشر وظائف Firebase ثم أعد المحاولة.';
   if (code.includes('unauthenticated')) return 'كلمة المرور غير صحيحة أو انتهت جلسة الإدارة.';
   if (code.includes('already-exists')) return 'تم إنشاء كلمة مرور الإدارة مسبقاً. استخدم شاشة تسجيل الدخول.';
+  if (code.includes('internal') || message.includes('internal')) return 'حدث خطأ داخل وظيفة Firebase. تأكد من نشر Functions وربطها بقاعدة Firestore الصحيحة، ثم راجع سجلات Functions في Firebase Console.';
+  if (code.includes('unavailable')) return 'خدمة Firebase غير متاحة حالياً. تحقق من الاتصال وحاول مرة أخرى.';
   return message.replace(/^FirebaseError:\s*/, '') || 'حدث خطأ. حاول مرة أخرى.';
 }
 

@@ -5,7 +5,10 @@ const { getAuth } = require('firebase-admin/auth');
 const { randomBytes, scryptSync, timingSafeEqual } = require('node:crypto');
 
 initializeApp();
-const db = getFirestore();
+// IMPORTANT: the web app uses a named Firestore database, not (default).
+// Admin password configuration must use the same database.
+const FIRESTORE_DATABASE_ID = 'ai-studio-c2edcba4-9fd6-4581-9f6d-03d68e822854';
+const db = getFirestore(undefined, FIRESTORE_DATABASE_ID);
 const adminAuth = getAuth();
 const CONFIG_REF = db.doc('privateAdminConfig/password');
 const ADMIN_UID = 'saee-academy-admin-portal';
