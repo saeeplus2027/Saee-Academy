@@ -38,8 +38,9 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerifiedUser() && (
-        request.auth.token.email == 'aboodfakhri2004@gmail.com' ||
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        (isVerifiedUser() && request.auth.token.email == 'aboodfakhri2004@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }

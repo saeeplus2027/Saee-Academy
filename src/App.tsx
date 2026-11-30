@@ -33,6 +33,7 @@ import {
 import heroUniversityStudy from './assets/images/hero_university_study_1796038161341.jpg';
 import academyLogo from './assets/images/sai_academy_logo_1796038160323.jpg';
 import { AdminDashboard } from './components/AdminDashboard';
+import { AdminPasswordGate } from './components/AdminPasswordGate';
 import { AuthModal } from './components/AuthModal';
 import { CourseDetailModal } from './components/CourseDetailModal';
 import { CoursePlayerModal } from './components/CoursePlayerModal';
@@ -391,34 +392,10 @@ export default function App() {
     [majors, selectedMajorId],
   );
 
-  // Separate admin entry: open directly via /?admin=1 (or /admin on hosts with SPA rewrites).
-  // It is intentionally not linked from the student-facing navigation.
-  if (isAdminRoute && (!user || !isAdmin)) {
+  // Independent admin portal: it uses a separate Firebase app/auth session and password gate.
+  if (isAdminRoute) {
     return (
-      <div dir="rtl" className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-5">
-        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center shadow-xl">
-          <img src={academyLogo} alt="سعي أكاديمي" className="w-20 h-20 object-cover rounded-2xl mx-auto mb-5" />
-          <h1 className="text-2xl font-extrabold mb-2">بوابة إدارة سعي أكاديمي</h1>
-          <p className="text-sm text-slate-400 leading-7 mb-6">هذه صفحة خاصة بالإدارة ولا تظهر ضمن الموقع الطلابي. سجّل الدخول بحساب الإدارة المعتمد فقط.</p>
-          {user && !isAdmin ? (
-            <>
-              <p className="text-sm text-rose-300 mb-4">هذا الحساب غير مخوّل للوصول إلى لوحة الإدارة. سجّل الخروج ثم ادخل بحساب الإدارة.</p>
-              <button type="button" onClick={() => void logout()} className="w-full rounded-xl bg-slate-700 hover:bg-slate-600 px-5 py-3 font-bold">تسجيل الخروج من حساب الطالب</button>
-            </>
-          ) : (
-            <button type="button" onClick={() => openAuthModal('تسجيل دخول الإدارة: استخدم حساب الإدارة المعتمد فقط.')} className="w-full rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-3 font-bold">تسجيل دخول الإدارة</button>
-          )}
-          <a href="./" className="inline-block mt-5 text-sm text-slate-400 hover:text-white">العودة إلى الموقع الرئيسي</a>
-        </div>
-        <AuthModal />
-      </div>
-    );
-  }
-
-  // Independent Admin View
-  if (isAdminRoute && user && isAdmin) {
-    return (
-      <>
+      <AdminPasswordGate>
         <AdminDashboard
           majors={majors}
           courses={courses}
@@ -426,8 +403,7 @@ export default function App() {
           inquirySettings={inquirySettings}
           onExitAdmin={() => { window.location.href = './'; }}
         />
-        <AuthModal />
-      </>
+      </AdminPasswordGate>
     );
   }
 

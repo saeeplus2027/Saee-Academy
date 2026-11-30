@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getIdTokenResult,
   EmailAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
@@ -68,8 +69,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const syncUserProfile = useCallback(async (firebaseUser: User) => {
     const email = (firebaseUser.email || '').trim().toLowerCase();
-    let adminFlag =
-      firebaseUser.emailVerified && email === PRIMARY_ADMIN_EMAIL.toLowerCase();
+    let adminFlag = false;
+    try {
+      const token = await getIdTokenResult(firebaseUser);
+      adminFlag = token.claims.admin === true || (firebaseUser.emailVerified && email === PRIMARY_ADMIN_EMAIL.toLowerCase());
+    } catch { adminFlag = firebaseUser.emailVerified && email === PRIMARY_ADMIN_EMAIL.toLowerCase(); }
 
     if (firebaseUser.emailVerified && !adminFlag) {
       try {
