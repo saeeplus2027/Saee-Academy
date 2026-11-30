@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import academyLogo from '../assets/images/sai_academy_logo_1796038160323.jpg';
 import {
   collection,
   deleteDoc,
@@ -790,7 +791,7 @@ export function AdminDashboard({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img
-              src="/src/assets/images/sai_academy_logo_1796038160323.jpg"
+              src={academyLogo}
               alt="شعار سعي أكاديمي"
               referrerPolicy="no-referrer"
               className="w-9 h-9 rounded-lg object-contain bg-white"
