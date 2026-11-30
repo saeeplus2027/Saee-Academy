@@ -527,8 +527,16 @@ export function AdminDashboard({
       });
       setQCourseId(id); setNewQuestionSubjectTitle('');
       showSuccess(`تمت إضافة مادة ${title} إلى مكتبة الأسئلة فقط.`);
-    } catch (err) { handleFirestoreError(err, OperationType.CREATE, `questionSubjects/${id}`); }
-    finally { setBusy(false); }
+    } catch (err) {
+      console.error('Failed to create question subject:', err);
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+      if (code.includes('permission-denied')) {
+        showError('تعذرت إضافة المادة بسبب صلاحيات Firestore. انشر قواعد قاعدة البيانات المرفقة بالأمر: firebase deploy --only firestore:rules ثم حدّث الموقع.');
+      } else {
+        const message = err instanceof Error ? err.message : String(err);
+        showError(`لم تتم إضافة المادة. ${message.slice(0, 180)}`);
+      }
+    } finally { setBusy(false); }
   };
 
   const handleAddQuestionItem = async (e: React.FormEvent) => {
@@ -553,8 +561,16 @@ export function AdminDashboard({
       });
       setQFileTitle(''); setQFileName(''); setQFileUrl('');
       showSuccess(`تمت إضافة ملف الأسئلة "${fileTitle}" لمادة ${targetSubject.title}.`);
-    } catch (err) { handleFirestoreError(err, OperationType.CREATE, `questionItems/${id}`); }
-    finally { setBusy(false); }
+    } catch (err) {
+      console.error('Failed to add question library file:', err);
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+      if (code.includes('permission-denied')) {
+        showError('تعذرت إضافة الملف بسبب صلاحيات Firestore. انشر قواعد قاعدة البيانات بالأمر: firebase deploy --only firestore:rules ثم حدّث الموقع.');
+      } else {
+        const message = err instanceof Error ? err.message : String(err);
+        showError(`لم تتم إضافة الملف. ${message.slice(0, 180)}`);
+      }
+    } finally { setBusy(false); }
   };
 
   const handleDeleteQuestionItem = async (itemId: string) => {
