@@ -1,0 +1,6 @@
+{
+  "name": "سعي أكاديمي | منصة الشروحات الجامعية",
+  "description": "منصة سعي أكاديمي لتقديم شروحات المواد الجامعية لتخصصات البكالوريوس والدبلوم مع مكتبة أسئلة واشتراكات فصلية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
