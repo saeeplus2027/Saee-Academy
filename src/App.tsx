@@ -30,6 +30,8 @@ import {
   UserCheck,
   Video,
 } from 'lucide-react';
+import heroUniversityStudy from './assets/images/hero_university_study_1796038161341.jpg';
+import academyLogo from './assets/images/sai_academy_logo_1796038160323.jpg';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AuthModal } from './components/AuthModal';
 import { CourseDetailModal } from './components/CourseDetailModal';
@@ -496,7 +498,7 @@ export default function App() {
 
                 <div className="lg:col-span-5 min-h-[260px] lg:min-h-full bg-slate-100 dark:bg-slate-800">
                   <img
-                    src="/src/assets/images/hero_university_study_1796038161341.jpg"
+                    src={heroUniversityStudy}
                     alt="طالب جامعي يدرس عبر منصة سعي أكاديمي"
                     referrerPolicy="no-referrer"
                     className="w-full h-full lg:h-full object-cover"
@@ -1287,7 +1289,7 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-2.5">
             <img
-              src="/src/assets/images/sai_academy_logo_1796038160323.jpg"
+              src={academyLogo}
               alt="شعار سعي أكاديمي"
               referrerPolicy="no-referrer"
               className="w-6 h-6 rounded object-contain bg-white"

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { LogOut, Menu, Moon, ShieldCheck, Sun, User, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
+import academyLogo from '../assets/images/sai_academy_logo_1796038160323.jpg';
 
 export type ActiveTab = 'home' | 'catalog' | 'questions' | 'subscriptions' | 'profile' | 'admin';
 
@@ -34,7 +35,7 @@ export function Navbar({ activeTab, onNavigate, onOpenInquiry }: NavbarProps) {
           className="flex items-center gap-3 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600 rounded-lg"
         >
           <img
-            src="/src/assets/images/sai_academy_logo_1796038160323.jpg"
+            src={academyLogo}
             alt="شعار سعي أكاديمي"
             referrerPolicy="no-referrer"
             className="w-9 h-9 rounded-lg object-contain border border-slate-200 dark:border-slate-700 bg-white shrink-0"
