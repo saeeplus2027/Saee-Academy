@@ -9,6 +9,7 @@ export function AuthModal() {
     authModalReason,
     closeAuthModal,
     signInWithGoogle,
+    signInWithApple,
     signInWithEmail,
     registerWithEmail,
   } = useAuth();
@@ -25,7 +26,7 @@ export function AuthModal() {
   const mapAuthError = (err: unknown): string => {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes('auth/operation-not-allowed')) {
-      return 'طريقة البريد الإلكتروني تحتاج إلى تفعيلها أولاً من لوحة تحكم Firebase Authentication -> Sign-in method. يمكنك الدخول مباشرة بحساب Google الآن.';
+      return 'هذه الطريقة (Apple / البريد الإلكتروني) تحتاج إلى تفعيلها أولاً من لوحة تحكم Firebase Authentication -> Sign-in method. يمكنك الدخول مباشرة بحساب Google الآن.';
     }
     if (msg.includes('auth/popup-closed-by-user')) {
       return 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية.';
@@ -54,7 +55,17 @@ export function AuthModal() {
     }
   };
 
-
+  const handleApple = async () => {
+    setErrorMsg(null);
+    setIsLoading(true);
+    try {
+      await signInWithApple();
+    } catch (err) {
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,7 +165,7 @@ export function AuthModal() {
           </div>
         )}
 
-        {/* Google OAuth Button */}
+        {/* Google & Apple (iCloud) OAuth Buttons */}
         <div className="space-y-2.5 mb-5">
           <button
             type="button"
@@ -183,7 +194,21 @@ export function AuthModal() {
             <span>{mode === 'login' ? 'الدخول بواسطة Google' : 'التسجيل بواسطة Google'}</span>
           </button>
 
-
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={handleApple}
+            className="w-full flex items-center justify-center gap-3 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium hover:bg-slate-800 dark:hover:bg-white transition-colors disabled:opacity-60"
+          >
+            <svg className="w-5 h-5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
+            </svg>
+            <span>
+              {mode === 'login'
+                ? 'الدخول بواسطة iCloud (Apple)'
+                : 'إنشاء حساب بواسطة iCloud (Apple)'}
+            </span>
+          </button>
         </div>
 
         <div className="relative flex items-center justify-center my-5">
